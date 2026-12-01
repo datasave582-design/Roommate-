@@ -1,0 +1,45 @@
+# Vikka Studies — launch checklist (ek baar karna hai)
+
+## 1. Deploy (computer par, is folder me)
+```
+npm i -g firebase-tools
+firebase login
+firebase use roommate-b1018
+cd functions && npm install && cd ..
+firebase functions:secrets:set ANTHROPIC_API_KEY      # apni Claude API key paste karo
+firebase deploy --only firestore:rules,firestore:indexes,functions,hosting
+```
+- AI features (mock test, PYQ, AI mentor) ke liye Firebase project **Blaze plan** par hona chahiye.
+- `functions/index.js` me `REGION = "us-central1"` hai. Agar aapka Firestore Mumbai (`asia-south1`) me hai to usko badal kar dobara deploy karo.
+- AI kharch: har student roz 3 AI calls tak, sab milakar roz 150 tak (ab 3 per student aur 150 total roz). Badalna ho to Firestore `appConfig/ai` me `perUser` aur `globalDaily` (numbers) daalo; 0 = AI band.
+
+## 2. Firebase Console me
+- Authentication → Sign-in method → **Google → Enable**.
+- Authentication → Settings → **Authorized domains** me apna site ka domain add karo.
+
+## 3. Vikka Team panel me (vikka/index.html)
+- **Notice → "Poster QR ka link"**: app ka link daalo (QR yahi kholega, jab chaho badlo).
+- **Cable tab**: limit 50 pehle se default hai (appConfig/cable na ho tab). Badalna ho to yahin se.
+- **Refer tab**: 5 dost pure hone par address yahin dikhta hai.
+
+## 4. Poster QR
+QR ka address hai: `https://<aapka-domain>/go.html`. Domain sahi nahi ho to QR dobara banwao.
+
+## 5. Offer ke niyam (jaise app me laga hai)
+- Pehle 50 students: join karo, **7 din roz app kholo** (login ke 7 alag din) → cable. Team "Cable" tab me din (x/7) dekh kar bhejti hai.
+- Refer: dost aapke link (`?ref=CODE`) se join kare aur 7 din app use kare. 5 dost pure hone par address bharne ka button khulta hai.
+- 7 din ginti `userPoints.totalLogins` se hoti hai, Firestore rules isse change nahi hone dete.
+
+## 6. Launch se pehle test (5 min)
+1. Naya account banao → dashboard par cable banner + refer card dikhe.
+2. Refer link (card se copy) incognito me kholo → naya account banao → pehle account me dost dikhe (0/7).
+3. QR scan karo → app khule. Phir Notice me link badlo → QR dobara scan karo → naya link khule.
+4. Vikka Team → Cable / Refer tab khulte hain.
+
+## 7. Vikka Team access (zaroori)
+Firebase Console → Firestore → `appConfig` → document `team` → field `adminUids` (array) me apne account ka UID daalo (Authentication tab me milta hai). Iske bina Vikka Team panel, QR link badalna aur Cable/Refer tabs nahi chalenge.
+
+## 8. Ek device = ek account
+- Naya account banate waqt aur har login par check hota hai. Pehla account device ko lock kar leta hai.
+- Test karte waqt apne hi device par 2 account nahi chalenge. Lock hatane ke liye: Vikka Team → Notice → "Device lock hatao" me us account ka UID (Users list me "UID copy") daalo.
+- Limit: browser ka data saaf karne, incognito ya doosra browser use karne par naya device ban jata hai. Ye web app ki seema hai.

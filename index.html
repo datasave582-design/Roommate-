@@ -20,6 +20,7 @@
 <div id="view-landing" class="landing hidden">
   <div class="landing-logo">🏠 THE ROOMMATE</div>
   <div class="landing-tag">"Room ka poora hisaab, sabke saamne clear."</div>
+  <div id="cableRibbon" class="offer-ribbon hidden"></div>
   <div class="role-grid">
     <div class="role-card" data-role="roomAdmin">
       <div class="emoji">👨‍💼</div>
@@ -35,6 +36,7 @@
     </div>
   </div>
   <div id="adSlot" class="ad-slot hidden"></div>
+  <button type="button" class="landing-help" id="landingHelp">❓ Help / Shikayat</button>
 </div>
 
 <!-- ===== Login ===== -->
@@ -44,6 +46,8 @@
     <h2 id="loginTitle">Login</h2>
     <p class="auth-sub" id="loginSub">Welcome back</p>
     <div id="loginError" class="auth-error hidden"></div>
+    <button type="button" class="btn btn-google" id="googleLoginBtn"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.4-5.7c-2.1 1.4-4.8 2.3-8.1 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg> Google (Gmail) se login</button>
+    <div class="divider-or"><span>ya</span></div>
     <form id="loginForm">
       <div class="field"><label>Email</label><input type="email" id="loginEmail" required autocomplete="email"></div>
       <div class="field"><label>Password</label><input type="password" id="loginPassword" required autocomplete="current-password"></div>
@@ -61,6 +65,8 @@
     <h2 id="registerTitle">Create Account</h2>
     <p class="auth-sub" id="registerSub">Get started in a minute</p>
     <div id="registerError" class="auth-error hidden"></div>
+    <button type="button" class="btn btn-google" id="googleRegisterBtn"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.4-5.7c-2.1 1.4-4.8 2.3-8.1 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg> Google (Gmail) se account banao</button>
+    <div class="divider-or"><span>ya</span></div>
     <form id="registerForm">
       <div class="field"><label>Full Name</label><input type="text" id="regName" required></div>
       <div class="field"><label>Mobile Number</label><input type="tel" id="regMobile" maxlength="10" required></div>
@@ -72,10 +78,30 @@
   </div>
 </div>
 
+<!-- ===== Google ke baad: mobile number add ===== -->
+<div id="view-complete" class="auth-wrap hidden">
+  <div class="auth-card">
+    <h2 id="completeTitle">Bas ek step aur</h2>
+    <p class="auth-sub" id="completeSub">Apna mobile number add karo</p>
+    <div id="completeError" class="auth-error hidden"></div>
+    <form id="completeForm">
+      <div class="field"><label>Full Name</label><input type="text" id="cpName" required maxlength="80"></div>
+      <div class="field"><label>Gmail</label><input type="email" id="cpEmail" disabled></div>
+      <div class="field"><label>Mobile Number</label><input type="tel" id="cpMobile" maxlength="10" inputmode="numeric" required placeholder="98XXXXXXXX"></div>
+      <button type="submit" id="cpBtn" class="btn btn-primary">Account banao</button>
+    </form>
+    <div class="auth-switch"><button class="btn-text" id="cpCancel">Cancel</button></div>
+  </div>
+</div>
+
 <script type="module">
 import { auth, db, ROOT_PATH } from "./js/firebase-config.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
-import { registerUser, loginUser, resetPassword, getUserProfile } from "./js/auth.js";
+import { signOut } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+import { registerUser, loginUser, resetPassword, getUserProfile, googleSignIn, finishGoogleRedirect, createProfile } from "./js/auth.js";
+import { getCableOffer, CABLE_NAME } from "./js/cable.js";
+import { captureRef } from "./js/refer.js";
+captureRef();   // ?ref=CODE yaad rakho
+import { openSupport } from "./js/support.js";
 import { friendlyError, validateEmail, validateMobile, withLoading, showToast } from "./js/common.js";
 import { getFeatures } from "./js/property-data.js";
 import { mountAds } from "./js/ads.js";
@@ -86,38 +112,58 @@ const roleLabel = { roomAdmin: "Room Admin", landlord: "PG / Hostel / Makan Mali
 
 let selectedRole = null;
 function show(view) {
-  ["landing", "login", "register"].forEach(v => $("view-" + v).classList.add("hidden"));
+  ["landing", "login", "register", "complete"].forEach(v => $("view-" + v).classList.add("hidden"));
   $("view-" + view).classList.remove("hidden");
 }
 
 // ---- Boot: if already logged in, skip straight to their dashboard ----
-onAuthStateChanged(auth, async (user) => {
+// (Ek hi baar chalta hai. Login / register / Google ke beech ka kaam un handlers ka hai, yahan nahi.)
+const PENDING_KEY = "pendingRole";
+(async () => {
+  await finishGoogleRedirect();            // Google redirect se lautne par result nikalta hai
+  await auth.authStateReady();
+  const user = auth.currentUser;
   if (user) {
     try {
       const profile = await getUserProfile(user.uid);
-      if (profile && dashFor[profile.role]) {
-        window.location.href = dashFor[profile.role];
-        return;
+      if (profile && dashFor[profile.role]) { window.location.href = dashFor[profile.role]; return; }
+      if (!profile) {
+        // Google se aaya par profile nahi bana: role yaad ho to mobile wali screen, nahi to saaf logout.
+        const pending = sessionStorage.getItem(PENDING_KEY);
+        if (pending && roleLabel[pending]) { selectedRole = pending; setLabels(); showComplete(user); return; }
+        await signOut(auth).catch(() => {});
       }
     } catch (err) { /* offline / rules issue: fall through to the landing page */ }
   }
   $("loader").classList.add("hidden");
   show("landing");
+})();
+
+// "FREE C-to-C fast charging data cable" ribbon (Vikka Team ON/OFF aur limit)
+getCableOffer().then((o) => {
+  if (!o || !o.enabled || (o.left !== null && o.left <= 0)) return;
+  $("cableRibbon").innerHTML = `🎁 <b>Abhi join karo — FREE ${CABLE_NAME}!</b>` + (o.left !== null ? ` <span>Sirf ${o.left} bachi</span>` : ` <span>Pehle 50 students ke liye</span>`);
+  $("cableRibbon").classList.remove("hidden");
 });
+$("landingHelp").onclick = () => openSupport({ user: null });
 
 mountAds($("adSlot"), "home"); // sponsored banner: only while Vikka Team Ads switch is ON
 // PG / Hostel / Makan Malik card shows only while the Vikka Team switch is ON.
 getFeatures().then((f) => { if (f.landlordEnabled) $("landlordCard").classList.remove("hidden"); });
 
+function setLabels() {
+  const label = roleLabel[selectedRole];
+  $("loginTitle").textContent = label + " Login";
+  $("loginSub").textContent = "Login to your " + label + " account";
+  $("registerTitle").textContent = label + " — Create Account";
+  $("registerSub").textContent = "Register as " + label;
+}
+
 document.querySelectorAll(".role-card").forEach(card => {
   card.addEventListener("click", () => {
-    const role = card.dataset.role;
-    selectedRole = role;
-    const label = roleLabel[selectedRole];
-    $("loginTitle").textContent = label + " Login";
-    $("loginSub").textContent = "Login to your " + label + " account";
-    $("registerTitle").textContent = label + " — Create Account";
-    $("registerSub").textContent = "Register as " + label;
+    selectedRole = card.dataset.role;
+    try { sessionStorage.setItem(PENDING_KEY, selectedRole); } catch (e) { /* ignore */ }
+    setLabels();
     show("login");
   });
 });
@@ -164,6 +210,64 @@ $("forgotBtn").addEventListener("click", async () => {
   } catch (err) {
     setError("loginError", friendlyError(err));
   }
+});
+
+// ---- Google (Gmail) login / sign-up ----
+function routeExisting(profile, errId) {
+  if (selectedRole && profile.role !== selectedRole) {
+    setError(errId, `This account is registered as ${roleLabel[profile.role]}, not ${roleLabel[selectedRole]}. Redirecting to the right dashboard…`);
+    setTimeout(() => window.location.href = dashFor[profile.role], 1400);
+    return;
+  }
+  window.location.href = dashFor[profile.role];
+}
+function showComplete(user) {
+  $("cpName").value = user.displayName || "";
+  $("cpEmail").value = user.email || "";
+  $("completeTitle").textContent = roleLabel[selectedRole] + " — bas ek step aur";
+  setError("completeError", "");
+  show("complete");
+  $("loader").classList.add("hidden");
+  $("cpMobile").focus();
+}
+async function googleFlow(btn, errId) {
+  if (!selectedRole) return setError(errId, "Pehle upar se login type chuno.");
+  setError(errId, "");
+  await withLoading(btn, async () => {
+    try {
+      const user = await googleSignIn();
+      if (!user) return;                                  // redirect ho gaya, page wapas aayega
+      const profile = await getUserProfile(user.uid);
+      if (profile) return routeExisting(profile, errId);   // pehle se account hai → seedha andar
+      showComplete(user);                                  // naya: mobile number lo
+    } catch (err) {
+      setError(errId, friendlyError(err));
+    }
+  })();
+}
+$("googleLoginBtn").addEventListener("click", () => googleFlow($("googleLoginBtn"), "loginError"));
+$("googleRegisterBtn").addEventListener("click", () => googleFlow($("googleRegisterBtn"), "registerError"));
+
+$("completeForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setError("completeError", "");
+  const user = auth.currentUser;
+  const name = $("cpName").value.trim(), mobile = $("cpMobile").value.trim();
+  if (!user) return setError("completeError", "Login ka session khatam ho gaya. Dobara Google se login karo.");
+  if (name.length < 2) return setError("completeError", "Please enter your full name.");
+  if (!validateMobile(mobile)) return setError("completeError", "Enter a valid 10-digit mobile number.");
+  await withLoading($("cpBtn"), async () => {
+    try {
+      await createProfile(user, { name, email: user.email, mobile, role: selectedRole });
+      try { sessionStorage.removeItem(PENDING_KEY); } catch (e2) { /* ignore */ }
+      window.location.href = dashFor[selectedRole];
+    } catch (err) { setError("completeError", friendlyError(err)); }
+  })();
+});
+$("cpCancel").addEventListener("click", async () => {
+  try { sessionStorage.removeItem(PENDING_KEY); } catch (e) { /* ignore */ }
+  await signOut(auth).catch(() => {});
+  show("landing");
 });
 
 $("registerForm").addEventListener("submit", async (e) => {

@@ -70,6 +70,20 @@ service cloud.firestore {
       let t = request.time + duration.value(330, 'm');
       return t.year() * 10000 + t.month() * 100 + t.day();
     }
+    // Extra safety net against the worst abusive words (the full filter is js/badwords.js in the browser).
+    // Single-line text only: '.' does not match a newline, so this is a backstop, not the main check.
+    function cleanText(t) {
+      return !t.lower().matches('.*(madarchod|behenchod|bhenchod|benchod|chutiya|chutiye|gandu|bhosdi|haramzada|haramkhor|fuck|bitch|asshole).*');
+    }
+    // Free cable offer: ON unless the team switched it off; limit 0 (or no doc) = for everyone.
+    // No appConfig/cable doc yet = default limit of the first 50 (Vikka Team can change it in the Cable tab).
+    function cableOfferOpen(n) {
+      return exists(/databases/$(database)/documents/appConfig/cable)
+        ? (get(/databases/$(database)/documents/appConfig/cable).data.enabled == true
+            && (get(/databases/$(database)/documents/appConfig/cable).data.limit == 0
+                || n <= get(/databases/$(database)/documents/appConfig/cable).data.limit))
+        : n <= 50;
+    }
     function roleUnchanged() {
       return request.resource.data.role == resource.data.role;
     }
@@ -290,6 +304,7 @@ service cloud.firestore {
         && request.resource.data.name == myProfile().name
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+        && cleanText(request.resource.data.text)
         && request.resource.data.createdAt == request.time;
       allow update: if false;
       allow delete: if isTeam() || (isSignedIn() && resource.data.uid == request.auth.uid);
@@ -332,6 +347,7 @@ service cloud.firestore {
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+          && cleanText(request.resource.data.text)
           && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
       }
@@ -432,6 +448,32 @@ service cloud.firestore {
         && request.resource.data.message is string
         && request.resource.data.message.size() <= 300;
     }
+    // appConfig/chat {groupName} — chat group ka naam; signed-in padh sakte hain, sirf Vikka Team badal sakti hai.
+    match /appConfig/chat {
+      allow read: if isSignedIn();
+      allow write: if isTeam()
+        && request.resource.data.keys().hasOnly(["groupName", "updatedAt"])
+        && request.resource.data.groupName is string
+        && request.resource.data.groupName.size() <= 40;
+    }
+    // appConfig/cable {enabled, limit} — free cable offer ON/OFF aur seema (0 = sabke liye). Public read (home page ribbon).
+    match /appConfig/cable {
+      allow read: if true;
+      allow write: if isTeam()
+        && request.resource.data.keys().hasOnly(["enabled", "limit", "updatedAt"])
+        && request.resource.data.enabled is bool
+        && request.resource.data.limit is int
+        && request.resource.data.limit >= 0 && request.resource.data.limit <= 100000;
+    }
+    // appConfig/qr {url} — poster QR (go.html) kahan bheje; public read, sirf Vikka Team badal sakti hai.
+    match /appConfig/qr {
+      allow read: if true;
+      allow write: if isTeam()
+        && request.resource.data.keys().hasOnly(["url", "updatedAt"])
+        && request.resource.data.url is string
+        && request.resource.data.url.matches("^https://.*")
+        && request.resource.data.url.size() <= 300;
+    }
     match /appConfig/team {
       allow read: if isSignedIn() && request.auth.uid in resource.data.adminUids;
       allow write: if false;
@@ -469,6 +511,145 @@ service cloud.firestore {
               && request.time.toMillis() >= get(/databases/$(database)/documents/teamMocks/$(mockId)).data.opensAt);
         allow create, update, delete: if isTeam();
       }
+    }
+
+    // ---------------------------------------------------------------------
+    // Help / Shikayat: complaints/{id}. A signed-in user (even a blocked one — to appeal) creates their
+    // OWN ticket and reads only their own; the Vikka Team reads all and can only set status / reply.
+    // ---------------------------------------------------------------------
+    match /complaints/{ticketId} {
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(["uid", "name", "email", "phone", "role", "type", "category", "message", "status", "createdAt"])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.type in ["help", "complaint"]
+        && request.resource.data.status == "open"
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 15
+        && request.resource.data.role is string && request.resource.data.role.size() <= 20
+        && request.resource.data.category is string && request.resource.data.category.size() <= 40
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 5 && request.resource.data.message.size() <= 500
+        && cleanText(request.resource.data.message)
+        && request.resource.data.createdAt == request.time;
+      allow read: if isTeam() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow update: if isTeam()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reply", "repliedAt"])
+        && request.resource.data.status in ["open", "resolved"]
+        && request.resource.data.get("reply", "").size() <= 300;
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Free C-to-C fast charging data cable — all roles, no fixed cap (Vikka Team can set a limit / switch OFF).
+    //  cableCounter/main {count}   — public read; limit/ON-OFF = appConfig/cable (Vikka Team)
+    //  cableClaims/{uid}  {number} — one per account; created TOGETHER with the counter bump, so the two
+    //                                writes are cross-checked with getAfter() and the team limit can never be exceeded.
+    // ---------------------------------------------------------------------
+    match /cableCounter/{docId} {
+      allow read: if true;
+      allow create: if isSignedIn() && docId == "main"
+        && request.resource.data.keys().hasOnly(["count", "updatedAt"])
+        && request.resource.data.count == 1
+        && existsAfter(/databases/$(database)/documents/cableClaims/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/cableClaims/$(request.auth.uid)).data.number == 1;
+      allow update: if isSignedIn() && docId == "main"
+        && request.resource.data.keys().hasOnly(["count", "updatedAt"])
+        && request.resource.data.count == resource.data.count + 1
+        && cableOfferOpen(request.resource.data.count)
+        && existsAfter(/databases/$(database)/documents/cableClaims/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/cableClaims/$(request.auth.uid)).data.number == request.resource.data.count;
+      allow delete: if false;
+    }
+    match /cableClaims/{uid} {
+      allow read: if isSelf(uid) || isTeam();
+      allow create: if isSelf(uid)
+        && cableOfferOpen(request.resource.data.number)
+        && request.resource.data.keys().hasOnly(["uid", "number", "name", "phone", "email", "status", "createdAt"])
+        && request.resource.data.uid == uid
+        && request.resource.data.status == "pending"
+        && request.resource.data.number is int
+        && request.resource.data.number >= 1
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 15
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/cableCounter/main).data.count == request.resource.data.number
+        && (request.resource.data.number == 1
+            ? !exists(/databases/$(database)/documents/cableCounter/main)
+            : get(/databases/$(database)/documents/cableCounter/main).data.count == request.resource.data.number - 1);
+      // Student fills / edits the delivery address (only while still pending); the team marks it sent.
+      allow update: if (isSelf(uid)
+          && resource.data.status == "pending"
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["address", "city", "pincode", "phone", "updatedAt"])
+          && request.resource.data.address is string && request.resource.data.address.size() >= 10 && request.resource.data.address.size() <= 200
+          && request.resource.data.city is string && request.resource.data.city.size() >= 2 && request.resource.data.city.size() <= 60
+          && request.resource.data.pincode is string && request.resource.data.pincode.matches('[0-9]{6}')
+          && request.resource.data.phone is string && request.resource.data.phone.size() <= 15)
+        || (isTeam()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "note", "sentAt"])
+          && request.resource.data.status in ["pending", "sent"]
+          && request.resource.data.get("note", "").size() <= 120);
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Refer: 5 dost refer karo -> 1 free data cable (dost ko 7 din app use karna hoga).
+    //  referrals/{friendUid} {uid, code, name, days, createdAt, updatedAt}
+    //     code = referrer ke uid ke pehle 8 akshar. days sirf userPoints.totalLogins ke barabar ho sakta hai (cheat nahi).
+    //  referralRewards/{uid} {address...} — referrer ka delivery address; team "sent" mark karti hai.
+    // ---------------------------------------------------------------------
+    match /referrals/{uid} {
+      allow read: if isSelf(uid) || isTeam()
+        || (isSignedIn() && request.auth.uid.matches(resource.data.code + '.*'));
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(["uid", "code", "name", "days", "createdAt"])
+        && request.resource.data.uid == uid
+        && request.resource.data.code is string
+        && request.resource.data.code.matches('[A-Za-z0-9]{8}')
+        && !uid.matches(request.resource.data.code + '.*')
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.days == 0
+        && request.resource.data.createdAt == request.time;
+      allow update: if isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["days", "updatedAt"])
+        && exists(/databases/$(database)/documents/userPoints/$(uid))
+        && request.resource.data.days == get(/databases/$(database)/documents/userPoints/$(uid)).data.totalLogins;
+      allow delete: if false;
+    }
+    match /referralRewards/{uid} {
+      allow read: if isSelf(uid) || isTeam();
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(["uid", "name", "phone", "email", "address", "city", "pincode", "status", "createdAt"])
+        && request.resource.data.uid == uid
+        && request.resource.data.status == "pending"
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 15
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.address is string && request.resource.data.address.size() >= 10 && request.resource.data.address.size() <= 200
+        && request.resource.data.city is string && request.resource.data.city.size() >= 2 && request.resource.data.city.size() <= 60
+        && request.resource.data.pincode is string && request.resource.data.pincode.matches('[0-9]{6}')
+        && request.resource.data.createdAt == request.time;
+      allow update: if isTeam()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "note", "sentAt"])
+        && request.resource.data.status in ["pending", "sent"]
+        && request.resource.data.get("note", "").size() <= 120;
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // deviceLocks/{deviceId} {uid, createdAt} — ek device par ek hi account. Pehla account lock leta hai;
+    // koi badal / delete nahi sakta, sirf Vikka Team lock hata sakti hai (Notice tab).
+    // ---------------------------------------------------------------------
+    match /deviceLocks/{deviceId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && deviceId.matches('[A-Za-z0-9-]{20,64}')
+        && request.resource.data.keys().hasOnly(["uid", "createdAt"])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isTeam();
     }
 
     match /{document=**} {

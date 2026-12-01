@@ -6,7 +6,7 @@
 // Strategy: NETWORK-FIRST for our own files (so a new deploy shows up immediately,
 // the old cache-first version kept serving stale JS), falling back to the cache
 // when offline. Bump CACHE_NAME only if you want to drop old cached files.
-const CACHE_NAME = "roommate-shell-v10";
+const CACHE_NAME = "roommate-shell-v13";
 // Relative paths resolve against this file's location, so this works at a domain
 // root and under a sub-path (GitHub Project Pages).
 const SHELL_FILES = [
@@ -22,6 +22,11 @@ const SHELL_FILES = [
   "js/ads.js",
   "js/points.js",
   "js/chat-data.js",
+  "js/badwords.js",
+  "js/support.js",
+  "js/cable.js",
+  "js/refer.js",
+  "js/device.js",
   "chat/index.html",
   "chat/chat.js",
   "landlord/dashboard.html",

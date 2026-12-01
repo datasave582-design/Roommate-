@@ -2,6 +2,18 @@
 
 "Room ka poora hisaab, sabke saamne clear."
 
+## 🆕 Google login · Free cable (pehle 50) · Help/Shikayat · Galat shabd filter
+- **Google (Gmail) login**: login aur register dono screens par "Google (Gmail) se …" button. Naye Google user se **mobile number zaroor** liya jata hai (profile tabhi banta hai). Mobile baad me bhi ❓ → **📱 Mobile** (ya Student profile me "Add karo / Badlo") se add/badal sakte hain.
+  - **Firebase Console me ek baar**: Authentication → Sign-in method → **Google → Enable**; Authentication → Settings → **Authorized domains** me apni site ka domain add karo (nahi to "unauthorized-domain" error aayega).
+- **FREE C-to-C fast charging data cable — abhi SABKE liye** (naya app hai, isliye koi seema nahi; har role): join karte hi number milta hai, dashboard ke upar banner me **address bharo**. Vikka Team → **🔌 Cable** tab me offer **ON/OFF** aur **Limit** (0 = sabke liye) badal sakti hai (`appConfig/cable`). Counter + claim ek transaction me likhe jate hain, rules `getAfter()` se cross-check karte hain (ek account = ek claim). File `js/cable.js`.
+- **Chat group ka naam**: Vikka Team → **Notice** tab → "Chat group ka naam" (`appConfig/chat.groupName`). Sabke chat me turant badalta hai.
+  - Vikka Team → **🔌 Cable** tab: naam, phone, address, "Bheji mark karo" (+ tracking note), CSV export. Bhejne se pehle duplicate account/address check kar lo.
+- **❓ Help / 📝 Shikayat**: har dashboard + chat ke header me ❓. Sheet me FAQ, sawal/shikayat bhejna (category ke saath), **Meri requests** (team ka jawab dikhta hai), **Mobile**. Login se pehle landing par bhi "Help" (sirf FAQ). Blocked user "Team ko likho" se appeal kar sakta hai. Naya file `js/support.js`, collection `complaints`.
+  - Vikka Team → **🆘 Help** tab: khuli/hal shikayatein, "Jawab + Hal", dobara kholo.
+- **Galat shabd (gaali) band**: `js/badwords.js` (Hinglish + English + Devanagari; `m a d a r c h o d`, `ch0ut1ya`, `fuuuck` jaisi chaalbaazi bhi pakadta hai). Group chat, personal chat, shikayat/help, naam (register / Google), cable address me message **jata hi nahi**. Naye shabd us file ki lists me jodo. Ye browser-side filter hai; rules me sabse bure shabdon ka ek extra single-line backstop hai (chat + shikayat).
+- Bug fix: `onMockResult` (functions) me null topic par crash hota tha. Register ke dauran home page ka beech me "flash" hona band.
+- **Deploy**: `firebase deploy --only firestore:rules,functions,hosting` (rules me `complaints`, `cableCounter`, `cableClaims` naye hain).
+
 ## ⭐ Daily points · 💬 Mukharji Nagar chat · ⬇ Export · 🚫 Block
 - **Daily login points**: Room Admin / Student ko har din (India time, raat 12 baje se) pehle login par **+10 points**, header me `⭐ total`. `userPoints/{uid}`; rules khud amount aur din check karte hain (cheating nahi). Points ka use (gift / leaderboard) abhi nahi joda.
 - **Chat** (`chat/index.html`, header ka 💬): **Mukharji Nagar** group (har login user baat kar sakta hai) + **Personal chat** (group me kisi ke naam par tap → 1-to-1). Personal chat sirf un do logon ko dikhti hai (Vikka Team bhi nahi padh sakti). Block (dono taraf se band) / Unblock button. Group message apna ya team delete kar sakti hai.
@@ -117,6 +129,9 @@ js/auth.js               register/login/logout/reset + role-based route guard
 js/common.js             money (paise) helpers, toast, validation, PWA install
 js/room-data.js          all room/expense/payment/balance/settlement logic
 js/mode.js               Roommate / Studies switch
+js/badwords.js           galat shabd filter
+js/support.js            Help / Shikayat / Mobile sheet
+js/cable.js              pehle 50 students ko free cable
 vikka/index.html + team.js   Vikka Team dashboard (not linked from home)
 css/style.css, css/study.css   theme (responsive)
 js/study.js, study-ai.js, study-papers.js   Study Hub
@@ -142,7 +157,7 @@ Claude API ki key browser me kabhi nahi jaati — Firebase Cloud Function (`func
 2. `cd functions && npm install && cd ..`
 3. `firebase functions:secrets:set ANTHROPIC_API_KEY`  (apni Claude API key paste karo)
 4. `firebase deploy --only functions,firestore:rules,hosting`
-Limit: har student ko roz 12 AI calls (`DAILY_LIMIT` in functions/index.js). Agar pehle se `firebase.json` hai to usme sirf `functions` block jodo.
+Limit: har student ko roz 3 AI calls aur sab milakar roz 150 (functions/index.js ya Firestore appConfig/ai {perUser, globalDaily}).
 
 Naya: Focus Score + drift alerts, Levels/XP + Weekly Champion badge, 15-din mock test, PYQ-style practice, Question Bank (galat sawal auto-save), AI Mentor.
 
