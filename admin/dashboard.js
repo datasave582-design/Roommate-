@@ -154,7 +154,7 @@ function renderProperty() {
       } catch (err) { showToast(friendlyError(err)); }
     });
     $("propInvite").onclick = () => {
-      const msg = `Apna PG / Hostel / Makaan "The Roommate" app par register karo: ${ROOT_PATH}\n"PG / Hostel / Makan Malik" chuno. Code milne ke baad mujhe bhejna, main connect kar lunga.`;
+      const msg = `Apna PG / Hostel / Makaan "Vikka Studies" app par register karo: ${ROOT_PATH}\n"PG / Hostel / Makan Malik" chuno. Code milne ke baad mujhe bhejna, main connect kar lunga.`;
       window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank", "noopener");
     };
   }
