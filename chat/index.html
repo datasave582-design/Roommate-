@@ -61,17 +61,18 @@
   <div class="chat-top">
     <button id="backBtn">←</button>
     <div class="ttl"><span id="topTitle">Mukharji Nagar</span><div class="sub" id="topSub">Sab yahan baat kar sakte hain</div></div>
+    <button id="helpBtn" title="Help / Shikayat">❓</button>
     <button id="blockBtn" class="hidden">🚫 Block</button>
   </div>
 
   <div class="chat-tabs" id="tabs">
-    <button data-v="group" class="active">👥 Mukharji Nagar</button>
+    <button data-v="group" class="active" id="groupTab">👥 Mukharji Nagar</button>
     <button data-v="inbox">💬 Personal<span id="inboxDot" class="dot hidden"></span></button>
   </div>
 
   <!-- Group -->
   <div id="v-group" style="display:flex;flex-direction:column;flex:1;min-height:0;">
-    <div class="chat-note">🙏 Izzat se baat karo. Gandi / galat baatein par Vikka Team account block kar sakti hai. Kisi ke naam par tap karke personal chat karo.</div>
+    <div class="chat-note">🙏 Izzat se baat karo. Gaali / galat shabd likhna mana hai — aisa message jayega hi nahi, aur Vikka Team account block kar sakti hai. Kisi ke naam par tap karke personal chat karo.</div>
     <div class="msgs" id="groupMsgs"></div>
     <form class="composer" id="groupForm"><textarea id="groupInput" rows="1" maxlength="500" placeholder="Mukharji Nagar me message likho…"></textarea><button class="send" id="groupSend" type="submit">Send</button></form>
   </div>

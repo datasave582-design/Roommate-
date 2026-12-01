@@ -2,15 +2,17 @@
 import { auth, db, ROOT_PATH } from "../js/firebase-config.js";
 import { requireAuth } from "../js/auth.js";
 import { escapeHtml, showToast, friendlyError } from "../js/common.js";
+import { findBadWord, BAD_MSG } from "../js/badwords.js";
+import { openSupport } from "../js/support.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import {
-  GROUP_NAME, MAX_LEN, listenGroup, sendGroup, deleteGroupMessage, dmId, listenInbox, listenChat,
+  GROUP_NAME, listenGroupName, MAX_LEN, listenGroup, sendGroup, deleteGroupMessage, dmId, listenInbox, listenChat,
   listenDmMessages, chatExists, sendDm, markRead, setBlocked, isUnread
 } from "../js/chat-data.js";
 
 const $ = (id) => document.getElementById(id);
 const DASH = { roomAdmin: "admin/dashboard.html", landlord: "landlord/dashboard.html", roommate: "roommate/dashboard.html" };
-let me = null, isTeam = false, view = "group";
+let groupName = GROUP_NAME, me = null, myProfileDoc = null, isTeam = false, view = "group";
 let unsubDm = null, unsubChat = null, curOther = null, curChat = null, inbox = [];
 
 requireAuth({
@@ -19,9 +21,18 @@ requireAuth({
     $("backBtn").onclick = () => { if (view === "dm") openInbox(); else location.href = ROOT_PATH + (DASH[profile.role] || "index.html"); };
     if (profile.blocked) { $("blockedView").classList.remove("hidden"); $("blockedBack").onclick = () => location.href = ROOT_PATH + (DASH[profile.role] || "index.html"); return; }
     me = { uid: user.uid, name: profile.name || user.displayName || "User" };
+    myProfileDoc = profile;
+    $("helpBtn").onclick = () => openSupport({ user, profile: myProfileDoc });
     try { const t = await getDoc(doc(db, "appConfig", "team")); isTeam = t.exists() && (t.data().adminUids || []).includes(user.uid); } catch (e) { isTeam = false; }
     $("chatApp").classList.remove("hidden");
     listenGroup(renderGroup);
+    listenGroupName((n) => {            // Vikka Team ne naam badla to turant badlo
+      groupName = n;
+      document.title = n + " — Chat";
+      $("groupTab").textContent = "👥 " + n;
+      $("groupInput").placeholder = n + " me message likho…";
+      if (view === "group") $("topTitle").textContent = n;
+    });
     listenInbox(me.uid, (list) => { inbox = list; renderInbox(); });
     const to = new URLSearchParams(location.search).get("to");   // optional deep-link: chat/index.html?to=<uid>
     if (to && to !== me.uid) openDmByUid(to);
@@ -37,7 +48,7 @@ function setView(v) {
   $("tabs").style.display = v === "dm" ? "none" : "flex";
   $("blockBtn").classList.toggle("hidden", v !== "dm");
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.v === v));
-  if (v !== "dm") { $("topTitle").textContent = v === "group" ? GROUP_NAME : "Personal chats"; $("topSub").textContent = v === "group" ? "Sab yahan baat kar sakte hain" : "Aapki 1-to-1 baatein"; }
+  if (v !== "dm") { $("topTitle").textContent = v === "group" ? groupName : "Personal chats"; $("topSub").textContent = v === "group" ? "Sab yahan baat kar sakte hain" : "Aapki 1-to-1 baatein"; }
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => { closeDm(); setView(b.dataset.v); if (b.dataset.v === "group") scrollBottom("groupMsgs", true); }));
 
@@ -71,6 +82,7 @@ $("groupForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("groupInput").value.trim();
   if (!text || sending) return;
+  if (findBadWord(text)) { showToast(BAD_MSG); return; }   // galat shabd: message bheja hi nahi jata
   sending = true; $("groupSend").disabled = true;
   try { await sendGroup(me, text.slice(0, MAX_LEN)); $("groupInput").value = ""; scrollBottom("groupMsgs", true); }
   catch (err) { showToast(friendlyError(err)); }
@@ -144,6 +156,7 @@ function renderDmComposer() {
     e.preventDefault();
     const text = $("dmInput").value.trim();
     if (!text || busy) return;
+    if (findBadWord(text)) { showToast(BAD_MSG); return; }
     busy = true; $("dmSend").disabled = true;
     try {
       const id = await sendDm(me, curOther, text.slice(0, MAX_LEN));
