@@ -54,6 +54,7 @@
     <div><div class="greet" id="greetText">Hello 👋</div><div class="room-name" id="roomNameText">—</div></div>
     <div style="display:flex;gap:10px;">
       <span class="pts-chip hidden" id="ptsChip"></span>
+      <button class="icon-btn" id="helpBtn" title="Help / Shikayat">❓</button>
       <button class="icon-btn" id="chatBtn" title="Mukharji Nagar chat" onclick="location.href='../chat/index.html'">💬</button>
       <button class="icon-btn" id="notifBtn">🔔<span id="notifDot" class="badge-dot hidden"></span></button>
       <button class="icon-btn" id="logoutBtn">⏻</button>
@@ -65,6 +66,8 @@
       <button type="button" data-mode="room" class="active">🏠 Roommate</button>
       <button type="button" data-mode="study">📚 Studies</button>
     </div>
+    <div id="cableBanner"></div>
+    <div id="referCard"></div>
     <div id="adSlot" class="ad-slot hidden"></div>
     <section id="tab-home">
       <div class="card" style="text-align:center;padding:22px;margin-bottom:16px;">

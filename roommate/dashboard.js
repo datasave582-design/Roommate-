@@ -11,11 +11,15 @@ import { mountStudy } from "../js/study.js";
 import { initModeSwitch } from "../js/mode.js";
 import { mountAds } from "../js/ads.js";
 import { mountPoints } from "../js/points.js";
+import { mountCableBanner } from "../js/cable.js";
+import { mountReferCard } from "../js/refer.js";
+import { bindHelpButton, openSupport } from "../js/support.js";
 
 const $ = (id) => document.getElementById(id);
 let currentUser = null, myProfile = null, roomId = null, roomData = null, members = [], expenses = [], payments = [], settlements = [];
 let selectedMonth = monthKey();
 let hasRoom = false, roomChecked = false, pendingReq = false, modeCtl = null;
+bindHelpButton($("helpBtn"), () => ({ user: currentUser, profile: myProfile, onProfile: () => recomputeAndRender() }));
 
 requireAuth({
   expectedRole: "roommate",
@@ -23,6 +27,8 @@ requireAuth({
     currentUser = user; myProfile = profile;
     mountStudy($("tab-study"), user);
     mountPoints($("ptsChip"), user.uid);   // +10 points once per day
+    mountCableBanner($("cableBanner"), user, profile);   // free C-to-C fast charging data cable
+    mountReferCard($("referCard"), user, profile);   // 5 dost refer = free cable
     modeCtl = initModeSwitch(applyMode, profile.roomId ? "room" : "study");
     $("loader").classList.add("hidden");
     roomChecked = true;
@@ -181,9 +187,13 @@ function recomputeAndRender() {
 
   $("profileCard").innerHTML = `
     <div class="person-row"><div class="person-meta">Name</div><div class="person-name">${escapeHtml(myProfile.name)}</div></div>
-    <div class="person-row"><div class="person-meta">Mobile</div><div class="person-name">${escapeHtml(myProfile.phone)}</div></div>
+    <div class="person-row"><div class="person-meta">Mobile</div><div class="person-name">${escapeHtml(myProfile.phone || "—")} <button class="btn-text" id="editMobileBtn">${myProfile.phone ? "Badlo" : "➕ Add karo"}</button></div></div>
     <div class="person-row"><div class="person-meta">Email</div><div class="person-name">${escapeHtml(myProfile.email)}</div></div>
-    <div class="person-row"><div class="person-meta">Role</div><div class="person-name">Student Corner</div></div>`;
+    <div class="person-row"><div class="person-meta">Role</div><div class="person-name">Student Corner</div></div>
+    <button class="btn btn-outline" id="profileHelpBtn" style="margin-top:14px;">❓ Help / 📝 Shikayat</button>`;
+  const ctx = (tab) => () => openSupport({ user: currentUser, profile: myProfile, tab, onProfile: () => recomputeAndRender() });
+  $("editMobileBtn").onclick = ctx("mobile");
+  $("profileHelpBtn").onclick = ctx("help");
 }
 
 function memberName(uid) {
