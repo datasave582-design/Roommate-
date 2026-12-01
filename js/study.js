@@ -162,6 +162,11 @@ export function mountStudy(root, user) {
     const views = {today:vToday, affairs:vAffairs, goals:vGoals, timetable:vTimetable, focus:vFocus, practice:vPractice, tools:vTools, notes:vNotes, progress:vProgress};
     body.innerHTML = (views[tab] || vToday)();
     document.dispatchEvent(new CustomEvent("vikka:studytab", { detail: tab }));
+    { // Home ke upar dikhne wala goal card (js/offers.js) — nazdeeki upcoming exam wala goal
+      const td = ds(), g = S.study_goals.filter((x) => x.targetDate && x.targetDate >= td).sort((a, b) => a.targetDate.localeCompare(b.targetDate))[0] || primary();
+      const c = g && g.createdAt;
+      document.dispatchEvent(new CustomEvent("vikka:goal", { detail: g ? { title: g.title, exam: g.exam, date: g.targetDate || "", pct: goalPct(g), created: c && c.toMillis ? c.toMillis() : null } : null }));
+    }
     if (tab === "focus") tick();
     if (openGoal) { const sh = document.querySelector("#stSheet .sheet"); if (sh) sh.innerHTML = goalSheet(openGoal); }
   }
