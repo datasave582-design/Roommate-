@@ -45,6 +45,11 @@ export function friendlyError(err) {
     "auth/weak-password": "Password should be at least 6 characters.",
     "auth/too-many-requests": "Too many attempts. Please try again later.",
     "auth/network-request-failed": "Network error. Please check your connection.",
+    "auth/popup-closed-by-user": "Google login beech me band ho gaya. Dobara try karo.",
+    "auth/cancelled-popup-request": "Google login beech me band ho gaya. Dobara try karo.",
+    "auth/account-exists-with-different-credential": "Is email se pehle se alag tareeke ka account hai. Usi tareeke se login karo.",
+    "auth/unauthorized-domain": "Ye website Firebase me authorize nahi hai (Authentication → Settings → Authorized domains me add karo).",
+    "auth/operation-not-allowed": "Google login Firebase Console me abhi ON nahi hai.",
     "permission-denied": "You don't have permission to perform this action.",
     "not-found": "The requested item could not be found."
   };

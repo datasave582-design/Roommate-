@@ -325,7 +325,7 @@ export function mountStudy(root, user) {
     const tests = [...S.study_tests].sort((a, b) => a.date.localeCompare(b.date)).slice(-3).map((t) => Math.round(100 * t.score / t.total) + "%").join(", ");
     const stats = `Focus score ${f ? f.score : "NA"}/100; streak ${streak()} din; is hafte tasks ${w.d}/${w.n}; last 7 din padhai ${fmtMin(tw)}; daily target ${g && g.dailyHours || "NA"}h; exam ${g ? g.exam : "NA"} date ${g && g.targetDate || "NA"}; syllabus ${g ? goalPct(g) : 0}% complete; recent tests ${tests || "none"}; alerts: ${alerts().map((x) => x[1]).join(" | ")}`;
     coachText = "⏳ Mentor soch raha hai…"; render();
-    try { coachText = (await askAI({ mode: "coach", stats })).text; } catch (e) { coachText = "AI mentor abhi available nahi (function deploy / daily limit check karo)."; }
+    try { coachText = (await askAI({ mode: "coach", stats })).text; } catch (e) { coachText = e && e.code === "functions/resource-exhausted" ? "Aaj ki AI limit khatam ho gayi. Kal phir try karo." : "AI mentor abhi available nahi (function deploy / daily limit check karo)."; }
     render();
   }
 
@@ -375,7 +375,7 @@ export function mountStudy(root, user) {
   async function gen(payload, kind, title, meta) {
     if (aiBusy) return; aiBusy = true; render();
     try { quiz = { kind, title, qs: (await askAI(payload)).questions, ans: [], i: 0, done: false, meta }; }
-    catch (e) { showToast(e && e.code === "functions/resource-exhausted" ? "Aaj ki AI limit khatam. Kal phir try karo." : "AI abhi available nahi. Function deploy check karo."); }
+    catch (e) { showToast(e && e.code === "functions/resource-exhausted" ? (String(e.message).includes("GLOBAL") ? "Aaj AI ki sabki limit poori ho gayi. Kal phir try karo." : "Aaj ki aapki AI limit khatam (roz 3). Kal phir try karo.") : "AI abhi available nahi. Function deploy check karo."); }
     aiBusy = false; render();
   }
   async function startMock() {
