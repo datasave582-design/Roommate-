@@ -659,8 +659,11 @@ service cloud.firestore {
     // koi badal / delete nahi sakta, sirf Vikka Team lock hata sakti hai (Notice tab).
     // ---------------------------------------------------------------------
     match /deviceLocks/{deviceId} {
-      // Lock metadata is private to its owner and Vikka Team.
-      allow read: if isTeam() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      // Private to the owner and the Vikka Team. `resource == null` MUST stay allowed: for a device with no lock
+      // yet, `resource.data.uid` errors and the whole read is denied, so the app can never tell "free" from
+      // "taken" and never creates a lock (the one-device-one-account feature silently dies).
+      // A lock owned by someone else is denied -> js/device.js treats permission-denied as "locked by another account".
+      allow read: if isTeam() || (isSignedIn() && (resource == null || resource.data.uid == request.auth.uid));
       allow create: if isSignedIn()
         && deviceId.matches('[A-Za-z0-9-]{20,64}')
         && request.resource.data.keys().hasOnly(["uid", "createdAt"])

@@ -7,7 +7,7 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#17163A",
-  "theme_color": "#25116F",
+  "theme_color": "#17163A",
   "icons": [
     {
       "src": "./icon-192.png",
@@ -20,6 +20,45 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "lang": "hi-IN",
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "shortcuts": [
+    {
+      "name": "Student Tools",
+      "short_name": "Tools",
+      "description": "PDF, image resize, exam photo, calculators",
+      "url": "./tools/index.html",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Chat",
+      "short_name": "Chat",
+      "description": "Mukharji Nagar chat",
+      "url": "./chat/index.html",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

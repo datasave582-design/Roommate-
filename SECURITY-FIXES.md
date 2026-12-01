@@ -11,3 +11,7 @@
 - Review `appConfig/team.adminUids` and Firebase Auth/Cloud Functions IAM. Never grant Team/Admin by trusting client-side role or local storage.
 - Review Cloud Functions quotas, App Check, rate limits, API billing caps, and user-facing error paths before production.
 - Back up the current live Firestore rules before deploying.
+
+## Correction (follow-up fix pass)
+- The earlier `deviceLocks` read rule (`resource.data.uid == request.auth.uid`) errors for a device that has **no** lock yet, so every first read was denied. `js/device.js` swallowed that error, so the lock was never created and "ek device = ek account" stopped working. Rule now allows `resource == null`; a lock owned by another account stays unreadable, and `device.js` treats `permission-denied` as "locked by another account". Works with both the old and the new rules.
+- **Redeploy `firestore.rules`** (`firebase deploy --only firestore:rules`) for this to take effect.
