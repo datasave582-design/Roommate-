@@ -2,14 +2,24 @@
   "id": "./index.html",
   "name": "Vikka Studies",
   "short_name": "Vikka Studies",
-  "description": "Room ka poora hisaab, sabke saamne clear.",
+  "description": "Vikka Studies — padhai ko banao aasaan aur smart.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F4F3FB",
-  "theme_color": "#17163A",
+  "background_color": "#17163A",
+  "theme_color": "#25116F",
   "icons": [
-    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }

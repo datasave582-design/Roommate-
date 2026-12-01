@@ -383,6 +383,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+
+    // appConfig/branding {logoData, updatedAt} — public app branding; only Vikka Team can change it.
+    match /appConfig/branding {
+      allow read: if true;
+      allow create, update: if isTeam()
+        && request.resource.data.keys().hasOnly(["logoData", "updatedAt"])
+        && request.resource.data.logoData is string
+        && request.resource.data.logoData.size() <= 850000;
+      allow delete: if isTeam();
+    }
+
     // appConfig/features {landlordEnabled: bool} — public read (the home page needs it before login);
     // only the Vikka Team can flip it.
     match /appConfig/features {
