@@ -43,3 +43,9 @@
 
 /* desktop: study cards breathe a bit */
 @media(min-width:900px){.st-tabs{flex-wrap:wrap;overflow:visible;}.st-ring{width:84px;height:84px;}}
+
+.st-tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.st-tool{display:flex;flex-direction:column;gap:5px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);text-decoration:none;min-height:112px}
+.st-tool span{font-size:1.5rem}.st-tool b{font-size:.9rem}.st-tool small{font-size:.74rem;color:var(--text-dim);line-height:1.35}
+.st-tool:active{transform:scale(.98)}
+@media(min-width:700px){.st-tool-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}

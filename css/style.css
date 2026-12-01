@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Roommate — theme
+   Vikka Studies — theme
    Ink-indigo + marigold, built like a khata (ledger): calm surfaces, clear numbers.
    Mobile first. ≥760px: wider grids. ≥900px: sidebar navigation.
    Old variable names (--blue, --navy …) are kept so inline styles keep working.
@@ -231,7 +231,7 @@ body[data-mode="study"] .bottom-nav,body[data-mode="study"] .fab{display:none;}
     height:100vh;max-width:none;margin:0;border-radius:0;flex-direction:column;justify-content:flex-start;
     gap:6px;padding:22px 14px;box-shadow:none;
   }
-  .bottom-nav::before{content:"🏠  The Roommate";color:#fff;font-weight:800;font-size:1.12rem;letter-spacing:-0.02em;padding:4px 12px 22px;}
+  .bottom-nav::before{content:"📚  Vikka Studies";color:#fff;font-weight:800;font-size:1.12rem;letter-spacing:-0.02em;padding:4px 12px 22px;}
   .nav-item{flex:none;flex-direction:row;gap:12px;padding:12px 14px;font-size:.95rem;border-radius:14px;}
   .nav-item .nav-icon{font-size:1.2rem;width:26px;text-align:center;}
   .fab{right:36px;bottom:32px;}
