@@ -11,7 +11,10 @@ const REGION = "us-central1";
 
 const KEY = defineSecret("ANTHROPIC_API_KEY");
 const MODEL = "claude-sonnet-5-5";
-const DAILY_LIMIT = 12;
+// Kharch par control: har student ke liye roz DAILY_LIMIT calls, aur SAB students ke liye milakar GLOBAL_DAILY_LIMIT.
+// Console me Firestore `appConfig/ai` {perUser: 3, globalDaily: 150} bana kar bina deploy ke badal sakte ho (0 = AI band).
+const DAILY_LIMIT = 3;
+const GLOBAL_DAILY_LIMIT = 150;
 
 const s = (x, n) => String(x == null ? "" : x).slice(0, n);
 const list = (a, n, m) => (Array.isArray(a) ? a : []).slice(0, n).map((x) => s(x, m));
@@ -47,12 +50,24 @@ exports.studyAI = onCall({ secrets: [KEY], timeoutSeconds: 120, maxInstances: 5 
   if (!mode) throw new HttpsError("invalid-argument", "Bad mode");
 
   const db = admin.firestore();
-  const ref = db.doc(`aiUsage/${req.auth.uid}_${new Date().toISOString().slice(0, 10)}`);
+  const day = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);   // India ka din
+  const ref = db.doc(`aiUsage/${req.auth.uid}_${day}`);
+  const totalRef = db.doc(`aiUsage/_total_${day}`);
+  let perUser = DAILY_LIMIT, globalDaily = GLOBAL_DAILY_LIMIT;
+  try {
+    const c = await db.doc("appConfig/ai").get();
+    if (c.exists) {
+      if (Number.isInteger(c.data().perUser) && c.data().perUser >= 0) perUser = c.data().perUser;
+      if (Number.isInteger(c.data().globalDaily) && c.data().globalDaily >= 0) globalDaily = c.data().globalDaily;
+    }
+  } catch (e) { /* defaults */ }
   await db.runTransaction(async (t) => {
-    const snap = await t.get(ref);
-    const n = snap.exists ? snap.data().n : 0;
-    if (n >= DAILY_LIMIT) throw new HttpsError("resource-exhausted", "Daily AI limit reached");
+    const [snap, tot] = await Promise.all([t.get(ref), t.get(totalRef)]);
+    const n = snap.exists ? snap.data().n : 0, all = tot.exists ? tot.data().n : 0;
+    if (all >= globalDaily) throw new HttpsError("resource-exhausted", "LIMIT_REACHED_GLOBAL");
+    if (n >= perUser) throw new HttpsError("resource-exhausted", "LIMIT_REACHED_USER");
     t.set(ref, { n: n + 1, uid: req.auth.uid });
+    t.set(totalRef, { n: all + 1 });
   });
 
   if (mode === "coach") {
@@ -86,8 +101,8 @@ exports.onMockResult = onDocumentCreated({ document: "teamMocks/{mockId}/results
   const d = e.data && e.data.data() || {};
   const up = { submitCount: FieldValue.increment(1) };
   (Array.isArray(d.topics) ? d.topics : []).slice(0, 40).forEach((x) => {
-    const n = Math.max(0, x.n | 0), c = Math.min(n, Math.max(0, x.c | 0));
     if (!x || x.t == null) return;
+    const n = Math.max(0, x.n | 0), c = Math.min(n, Math.max(0, x.c | 0));
     const k = "k_" + String(x.t).replace(/[^A-Za-z0-9]+/g, "_").slice(0, 50);
     up[`agg.${k}.t`] = String(x.t).slice(0, 80);
     up[`agg.${k}.c`] = FieldValue.increment(c);
