@@ -1,4 +1,4 @@
-// Vikka Student Tools — sab kuch browser me, device par hi process hota hai.
+// Vikka Student Tools — sab kuch browser me, device par hi process hota hai (Firebase ka koi use nahi).
 (() => {
   const $ = (id) => document.getElementById(id);
   const say = (id, msg) => { $(id).textContent = msg; };
@@ -11,13 +11,13 @@
     if (!window.PDFLib) throw Error("PDF library load nahi hui. Internet check karke page reload karein.");
     return window.PDFLib;
   };
-  // Local (India) date as yyyy-mm-dd. toISOString() is UTC and shows "yesterday" between 12:00-5:30 AM IST.
   const todayLocal = () => {
     const d = new Date();
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   };
   const dims = (im) => ({ w: im.naturalWidth || im.width, h: im.naturalHeight || im.height });
-  // Decodes any browser-supported image (JPG/PNG/WebP...) with the camera's rotation (EXIF) already applied.
+  const kbText = (b) => (b.size / 1024).toFixed(1) + " KB";
+  // Decodes any image with camera rotation (EXIF) applied.
   const decodeImage = async (file) => {
     if (window.createImageBitmap) {
       try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { /* fall back */ }
@@ -29,6 +29,114 @@
       im.src = u;
     });
   };
+  const toBlob = (c, t, q) => new Promise((r) => c.toBlob(r, t, q));
+  const paint = (src, w, h, jpg, after) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d");
+    x.imageSmoothingQuality = "high";
+    if (jpg) { x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); }
+    x.drawImage(src, 0, 0, w, h);
+    if (after) after(x, w, h);
+    return c;
+  };
+
+  // Seedha KB target: JPEG quality par binary search. shrink=true ho to zarurat par pixel bhi ghatata hai.
+  // Return {blob, w, h, ok}  (ok=false: itne pixel par KB limit nahi mil payi)
+  async function fitToKB(src, w, h, fmt, kb, shrink, after) {
+    let cw = w, ch = h;
+    for (let i = 0; i < 14; i++) {
+      const jpg = fmt === "image/jpeg", c = paint(src, cw, ch, jpg, after);
+      if (!kb || !jpg) return { blob: await toBlob(c, fmt, 0.92), w: cw, h: ch, ok: true };
+      const lim = kb * 1024;
+      let b = await toBlob(c, fmt, 0.95);
+      if (b.size <= lim) return { blob: b, w: cw, h: ch, ok: true };
+      let lo = 0.05, hi = 0.95, best = null;
+      for (let k = 0; k < 8; k++) {
+        const m = (lo + hi) / 2; b = await toBlob(c, fmt, m);
+        if (b.size <= lim) { best = b; lo = m; } else hi = m;
+      }
+      if (best) return { blob: best, w: cw, h: ch, ok: true };
+      if (!shrink || cw < 24 || ch < 24) return { blob: await toBlob(c, fmt, 0.05), w: cw, h: ch, ok: false };
+      cw = Math.round(cw * 0.85); ch = Math.round(ch * 0.85);
+    }
+    return { blob: await toBlob(paint(src, cw, ch, true, after), "image/jpeg", 0.05), w: cw, h: ch, ok: false };
+  }
+  const warn = (r, kb) => r.ok ? "" : ` ⚠ ${kb} KB se kam nahi ho paya (is pixel size par). Size thoda chhota rakho.`;
+
+  // ---------------- Image resize / compress ----------------
+  let img = null;
+  $("imageFile").onchange = async () => {
+    const f = $("imageFile").files[0]; if (!f) return;
+    try {
+      img = await decodeImage(f);
+      const { w, h } = dims(img);
+      $("imagePreview").src = URL.createObjectURL(f); $("imagePreview").classList.remove("hidden");
+      $("imgWidth").value = w; $("imgHeight").value = h;
+      say("imageResult", `Original: ${w} × ${h}px · ${(f.size / 1024).toFixed(1)} KB`);
+    } catch (e) { say("imageResult", e.message); }
+  };
+  $("imgWidth").oninput = () => { if (img && $("imgLock").checked && +$("imgWidth").value > 0) $("imgHeight").value = Math.round(dims(img).h * $("imgWidth").value / dims(img).w); };
+  $("imgHeight").oninput = () => { if (img && $("imgLock").checked && +$("imgHeight").value > 0) $("imgWidth").value = Math.round(dims(img).w * $("imgHeight").value / dims(img).h); };
+  $("resizeBtn").onclick = async () => {
+    try {
+      if (!img) throw Error("Pehle image select karein.");
+      const w = Math.round(+$("imgWidth").value), hIn = Math.round(+$("imgHeight").value);
+      if (!(w >= 1 && w <= 10000)) throw Error("Width 1 se 10000 px ke beech daalein.");
+      const h = hIn >= 1 ? hIn : Math.round(dims(img).h * w / dims(img).w);
+      if (!(h >= 1 && h <= 10000)) throw Error("Height 1 se 10000 px ke beech daalein.");
+      const kb = +$("imgKB").value, fmt = kb ? "image/jpeg" : $("imgFormat").value;
+      say("imageResult", "Ho raha hai…");
+      const r = await fitToKB(img, w, h, fmt, kb, true);
+      download(r.blob, "vikka-resized." + (fmt === "image/png" ? "png" : "jpg"));
+      say("imageResult", `Ready: ${r.w} × ${r.h}px · ${kbText(r.blob)}` + (kb ? ` (target ${kb} KB)` : "") + warn(r, kb));
+    } catch (e) { say("imageResult", e.message); }
+  };
+
+  // ---------------- Exam photo / signature (exact pixels + KB) ----------------
+  $("examPreset").onchange = () => {
+    const v = $("examPreset").value; if (!v) return;
+    const [w, h] = v.split("x"); $("examW").value = w; $("examH").value = h;
+  };
+  $("examApply").onclick = async () => {
+    try {
+      const f = $("examFile").files[0], w = Math.round(+$("examW").value), h = Math.round(+$("examH").value), kb = +$("examKB").value;
+      if (!f) throw Error("Pehle photo / signature chuno.");
+      if (!(w >= 1 && h >= 1 && w <= 10000 && h <= 10000)) throw Error("Width aur height daalein.");
+      const src = await decodeImage(f);
+      const r = await fitToKB(src, w, h, "image/jpeg", kb, false);
+      if (src.close) src.close();
+      download(r.blob, "vikka-exam-photo.jpg");
+      say("examMsg", `Ready: ${r.w} × ${r.h}px · ${kbText(r.blob)}` + (kb ? ` (limit ${kb} KB)` : "") + warn(r, kb));
+    } catch (e) { say("examMsg", e.message); }
+  };
+
+  // ---------------- Photo + name + date strip ----------------
+  $("stripDate").value = todayLocal();
+  $("stripBtn").onclick = async () => {
+    try {
+      const f = $("stripFile").files[0], name = $("stripName").value.trim(), kb = +$("stripKB").value;
+      if (!f) throw Error("Pehle photo chuno.");
+      if (!name) throw Error("Naam likho.");
+      const d = ($("stripDate").value || todayLocal()).split("-").reverse().join("/");
+      const src = await decodeImage(f), W = 300, PH = 360, SH = 64;
+      const after = (x) => {
+        x.fillStyle = "#fff"; x.fillRect(0, PH, W, SH);
+        x.fillStyle = "#000"; x.textAlign = "center"; x.textBaseline = "middle";
+        x.font = "bold 22px Arial"; x.fillText(name.toUpperCase().slice(0, 28), W / 2, PH + 22, W - 12);
+        x.font = "18px Arial"; x.fillText("Date: " + d, W / 2, PH + 47);
+      };
+      const wrap = { width: W, height: PH, naturalWidth: W, naturalHeight: PH };
+      // Photo ko W×PH me bharo (center crop), neeche strip.
+      const s = Math.max(W / dims(src).w, PH / dims(src).h), sw = W / s, sh = PH / s;
+      const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = PH;
+      tmp.getContext("2d").drawImage(src, (dims(src).w - sw) / 2, (dims(src).h - sh) / 2, sw, sh, 0, 0, W, PH);
+      void wrap;
+      const r = await fitToKB(tmp, W, PH + SH, "image/jpeg", kb, false, (x) => after(x));
+      if (src.close) src.close();
+      download(r.blob, "vikka-photo-strip.jpg");
+      say("stripMsg", `Ready: ${r.w} × ${r.h}px · ${kbText(r.blob)}` + warn(r, kb));
+    } catch (e) { say("stripMsg", e.message); }
+  };
 
   // ---------------- PDF: merge ----------------
   $("mergeBtn").onclick = async () => {
@@ -38,12 +146,11 @@
       const { PDFDocument } = await loadPdf(), out = await PDFDocument.create();
       for (const f of files) {
         const src = await PDFDocument.load(await f.arrayBuffer());
-        const pages = await out.copyPages(src, src.getPageIndices());
-        pages.forEach((p) => out.addPage(p));
+        (await out.copyPages(src, src.getPageIndices())).forEach((p) => out.addPage(p));
       }
       download(new Blob([await out.save()], { type: "application/pdf" }), "vikka-merged.pdf");
-      say("pdfResult", "Merged PDF download ho gayi.");
-    } catch (e) { say("pdfResult", e.message || "PDF merge nahi ho paya."); }
+      say("mergeResult", "Merged PDF download ho gayi.");
+    } catch (e) { say("mergeResult", e.message || "PDF merge nahi ho paya."); }
   };
 
   // ---------------- PDF: split ----------------
@@ -59,14 +166,14 @@
         if (a < 1 || b < a || b > src.getPageCount()) throw Error("Page number PDF ke andar hona chahiye.");
         for (let i = a; i <= b; i++) if (!ids.includes(i - 1)) ids.push(i - 1);
       });
-      const out = await PDFDocument.create(), pages = await out.copyPages(src, ids);
-      pages.forEach((p) => out.addPage(p));
+      const out = await PDFDocument.create();
+      (await out.copyPages(src, ids)).forEach((p) => out.addPage(p));
       download(new Blob([await out.save()], { type: "application/pdf" }), "vikka-pages.pdf");
-      say("pdfResult", "Selected pages download ho gaye.");
-    } catch (e) { say("pdfResult", e.message || "PDF split nahi ho paya."); }
+      say("splitResult", "Selected pages download ho gaye.");
+    } catch (e) { say("splitResult", e.message || "PDF split nahi ho paya."); }
   };
 
-  // ---------------- Images -> PDF (A4, seedhi photo, chhoti file) ----------------
+  // ---------------- Images -> PDF (A4) ----------------
   $("imagePdfBtn").onclick = async () => {
     try {
       const files = [...$("imagePdfFiles").files];
@@ -75,92 +182,20 @@
       const A4 = [595.28, 841.89], MARGIN = 24;
       for (const f of files) {
         const src = await decodeImage(f), { w, h } = dims(src);
-        // Re-draw through a canvas: applies phone-camera rotation, accepts WebP etc., and shrinks 12MP photos.
         const k0 = Math.min(1, 2400 / Math.max(w, h));
-        const cw = Math.max(1, Math.round(w * k0)), ch = Math.max(1, Math.round(h * k0));
-        const c = document.createElement("canvas"); c.width = cw; c.height = ch;
-        const ctx = c.getContext("2d");
-        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cw, ch);
-        ctx.drawImage(src, 0, 0, cw, ch);
+        const c = paint(src, Math.max(1, Math.round(w * k0)), Math.max(1, Math.round(h * k0)), true);
         if (src.close) src.close();
-        const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+        const blob = await toBlob(c, "image/jpeg", 0.9);
         if (!blob) throw Error("Image process nahi hui: " + f.name);
-        const img = await pdf.embedJpg(await blob.arrayBuffer());
-        const [pw, ph] = w > h ? [A4[1], A4[0]] : A4;           // landscape photo -> landscape page
-        const k = Math.min((pw - 2 * MARGIN) / img.width, (ph - 2 * MARGIN) / img.height);
-        const dw = img.width * k, dh = img.height * k;
-        pdf.addPage([pw, ph]).drawImage(img, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
+        const im = await pdf.embedJpg(await blob.arrayBuffer());
+        const [pw, ph] = w > h ? [A4[1], A4[0]] : A4;
+        const k = Math.min((pw - 2 * MARGIN) / im.width, (ph - 2 * MARGIN) / im.height);
+        const dw = im.width * k, dh = im.height * k;
+        pdf.addPage([pw, ph]).drawImage(im, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
       }
       download(new Blob([await pdf.save()], { type: "application/pdf" }), "vikka-images.pdf");
-      say("pdfResult", "Images ka PDF ban gaya.");
-    } catch (e) { say("pdfResult", e.message || "Image PDF nahi bana."); }
-  };
-
-  // ---------------- Image resize / compress ----------------
-  let sourceImage = null, maxTargetKB = 0;
-  $("imageFile").onchange = () => {
-    const f = $("imageFile").files[0];
-    if (!f) return;
-    const u = URL.createObjectURL(f), im = new Image();
-    im.onload = () => {
-      sourceImage = im;
-      $("imagePreview").src = u;
-      $("imagePreview").classList.remove("hidden");
-      $("imgWidth").value = im.naturalWidth;
-      $("imgHeight").value = im.naturalHeight;
-      say("imageResult", `Original: ${im.naturalWidth} × ${im.naturalHeight}px · ${(f.size / 1024).toFixed(1)} KB`);
-    };
-    im.onerror = () => say("imageResult", "Image open nahi hui.");
-    im.src = u;
-  };
-
-  function resizeImage(w, h, quality, format, maxKB) {
-    return new Promise((resolve, reject) => {
-      if (!sourceImage) return reject(Error("Pehle image select karein."));
-      const canvas = document.createElement("canvas");
-      canvas.width = w; canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (format === "image/jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); }
-      ctx.drawImage(sourceImage, 0, 0, w, h);
-      let q = quality;
-      const tryBlob = () => canvas.toBlob((b) => {
-        if (!b) return reject(Error("Image process nahi hui."));
-        // Only JPEG honours "quality"; for PNG retrying would produce the same file again.
-        if (format === "image/jpeg" && maxKB && b.size > maxKB * 1024 && q > 0.25) { q = Math.max(0.25, q - 0.08); tryBlob(); }
-        else resolve(b);
-      }, format, q);
-      tryBlob();
-    });
-  }
-
-  $("resizeBtn").onclick = async () => {
-    try {
-      if (!sourceImage) throw Error("Pehle image select karein.");
-      const w = Math.round(+$("imgWidth").value), hIn = Math.round(+$("imgHeight").value);
-      if (!(w >= 1 && w <= 10000)) throw Error("Width 1 se 10000 px ke beech daalein.");
-      const h = hIn >= 1 ? hIn : Math.round(sourceImage.naturalHeight * w / sourceImage.naturalWidth);
-      if (!(h >= 1 && h <= 10000)) throw Error("Height 1 se 10000 px ke beech daalein.");
-      const fmt = $("imgFormat").value;
-      const blob = await resizeImage(w, h, +$("imgQuality").value, fmt, maxTargetKB);
-      download(blob, "vikka-resized." + (fmt === "image/png" ? "png" : "jpg"));
-      let msg = `Ready: ${w} × ${h}px · ${(blob.size / 1024).toFixed(1)} KB`;
-      if (maxTargetKB && blob.size > maxTargetKB * 1024) {
-        msg += fmt === "image/png"
-          ? ` ⚠ Target ${maxTargetKB} KB se zyada hai. PNG ka size kam nahi hota — JPG chuno.`
-          : ` ⚠ Target ${maxTargetKB} KB se zyada hai. Itne pixel par isse kam nahi ho paya; form me KB limit dobara check karein.`;
-      }
-      say("imageResult", msg);
-    } catch (e) { say("imageResult", e.message); }
-  };
-
-  $("examApply").onclick = () => {
-    const w = +$("examW").value, h = +$("examH").value, kb = +$("examKB").value;
-    if (!w || !h) return say("examMsg", "Width aur height daalein.");
-    $("imgWidth").value = w;
-    $("imgHeight").value = h;
-    maxTargetKB = kb > 0 ? kb : 0;
-    if (kb > 0) $("imgQuality").value = "0.55";
-    say("examMsg", `Settings apply: ${w} × ${h}px${kb ? ` · target ${kb} KB (quality best-effort)` : ""}. Resize section me image select karke download karein.`);
+      say("imgPdfResult", "Images ka PDF ban gaya.");
+    } catch (e) { say("imgPdfResult", e.message || "Image PDF nahi bana."); }
   };
 
   // ---------------- Calculators ----------------
@@ -170,15 +205,13 @@
     if (p > t) return say("percentResult", "Obtained marks total marks se zyada nahi ho sakte.");
     say("percentResult", `${(p / t * 100).toFixed(2)}%`);
   };
-
-  // Years / months / days between DOB and "as on" date. The month is added to the DOB first
-  // (31 Jan + 1 month = 28 Feb), so days can never come out negative.
   const addMonths = (d, n) => {
     const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
     const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
     t.setDate(Math.min(d.getDate(), last));
     return t;
   };
+  $("asOn").value = todayLocal();
   $("ageBtn").onclick = () => {
     const d = new Date($("dob").value + "T00:00:00"), a = new Date(($("asOn").value || todayLocal()) + "T00:00:00");
     if (!Number.isFinite(d.getTime()) || !Number.isFinite(a.getTime()) || d > a) return say("ageResult", "Valid DOB aur As-on date daalein.");
@@ -187,11 +220,17 @@
     const days = Math.round((a - addMonths(d, months)) / 864e5);
     say("ageResult", `${Math.floor(months / 12)} saal, ${months % 12} mahine, ${days} din`);
   };
-
   $("marksBtn").onclick = () => {
     const c = +$("correct").value, w = +$("wrong").value, p = +$("positive").value, n = +$("negative").value;
     if ($("correct").value === "" || $("positive").value === "") return say("marksResult", "Sahi jawab aur har sahi jawab ke marks daalein.");
     if (c < 0 || w < 0 || p < 0 || n < 0) return say("marksResult", "Valid values daalein.");
     say("marksResult", `Final score: ${(c * p - w * n).toFixed(2)} marks`);
+  };
+  $("cgBtn").onclick = () => {
+    const m = +$("cgMul").value, cg = $("cgIn").value, pc = $("pcIn").value;
+    if (!(m > 0)) return say("cgResult", "Valid multiplier daalein.");
+    if (cg !== "") { if (+cg < 0) return say("cgResult", "Valid CGPA daalein."); return say("cgResult", `CGPA ${(+cg)} = ${(+cg * m).toFixed(2)}%`); }
+    if (pc !== "") { if (+pc < 0 || +pc > 100) return say("cgResult", "Percentage 0–100 ke beech daalein."); return say("cgResult", `${(+pc)}% = CGPA ${(+pc / m).toFixed(2)}`); }
+    say("cgResult", "CGPA ya Percentage me se ek daalein.");
   };
 })();
