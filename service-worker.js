@@ -6,11 +6,13 @@
 // Strategy: NETWORK-FIRST for our own files (so a new deploy shows up immediately,
 // the old cache-first version kept serving stale JS), falling back to the cache
 // when offline. Bump CACHE_NAME only if you want to drop old cached files.
-const CACHE_NAME = "vikka-studies-shell-v15";
+const CACHE_NAME = "vikka-studies-shell-v17";
 // Relative paths resolve against this file's location, so this works at a domain
 // root and under a sub-path (GitHub Project Pages).
 const SHELL_FILES = [
   "index.html",
+  "tools/index.html",
+  "tools/tools.js",
   "css/style.css",
   "css/study.css",
   "js/firebase-config.js",

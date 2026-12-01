@@ -1,6 +1,8 @@
-# The Roommate — Phase 1 (Room Admin + Roommate)
+# Vikka Studies — Studies + Roommate
 
-"Room ka poora hisaab, sabke saamne clear."
+**Padhai bhi, Roommate ka hisaab bhi — ek app mein.**
+
+Vikka Studies ek combined app hai. Isme Study Hub / Student Corner ke saath Room Admin, Roommate aur PG / Hostel features bhi hain. Dono main modules saath rahenge; branding Vikka Studies rahegi.
 
 ## 🆕 Google login · Free cable (pehle 50) · Help/Shikayat · Galat shabd filter
 - **Google (Gmail) login**: login aur register dono screens par "Google (Gmail) se …" button. Naye Google user se **mobile number zaroor** liya jata hai (profile tabhi banta hai). Mobile baad me bhi ❓ → **📱 Mobile** (ya Student profile me "Add karo / Badlo") se add/badal sakte hain.
@@ -172,3 +174,9 @@ Naya: Focus Score + drift alerts, Levels/XP + Weekly Champion badge, 15-din mock
 4. Cloud Functions (`onMockJoin`, `onMockResult`) join count aur topic-wise accuracy count karte hain. `REGION` (functions/index.js) apne Firestore location se match karo, phir `firebase deploy --only functions,firestore:rules`.
 5. Weak topics: student ke apne tests + sab students ke Vikka mock results → Progress tab me "🧭 Meri Padhai Ka Plan" → ek tap me 7 din ke tasks.
 Note: mock practice-level hai — score phone se bhejta hai, isliye ranking/inaam sirf result ke bharose na do.
+
+
+## Vikka Tools and Focus Integrity (v17)
+- Student Studies includes a Tools tab linking to PDF merge/split, images-to-PDF, image resize/compress, exam photo sizing, and quick calculators.
+- Image processing runs locally in the browser. PDF operations use pdf-lib from a CDN and need an internet connection on first load.
+- Focus timer pauses when the page becomes hidden and asks for a periodic focus confirmation. This is a deterrent, not proof of real-world studying; client-side checks cannot prevent a determined user from tampering.

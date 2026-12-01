@@ -1,4 +1,4 @@
-# Vikka Studies — launch checklist (ek baar karna hai)
+# Vikka Studies — Studies + Roommate launch checklist
 
 ## 1. Deploy (computer par, is folder me)
 ```

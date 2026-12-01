@@ -497,6 +497,12 @@ service cloud.firestore {
     // result (only inside the open window). joinCount / submitCount / agg
     // are maintained server-side by Cloud Functions (functions/index.js).
     // ---------------------------------------------------------------------
+    // Daily Current Affairs: readable by authenticated students, writable only by Vikka Team.
+    match /dailyAffairs/{docId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isTeam() && docId == "latest";
+    }
+
     match /teamMocks/{mockId} {
       allow read: if isSignedIn();
       allow create, update, delete: if isTeam();
@@ -653,7 +659,8 @@ service cloud.firestore {
     // koi badal / delete nahi sakta, sirf Vikka Team lock hata sakti hai (Notice tab).
     // ---------------------------------------------------------------------
     match /deviceLocks/{deviceId} {
-      allow read: if isSignedIn();
+      // Lock metadata is private to its owner and Vikka Team.
+      allow read: if isTeam() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isSignedIn()
         && deviceId.matches('[A-Za-z0-9-]{20,64}')
         && request.resource.data.keys().hasOnly(["uid", "createdAt"])
