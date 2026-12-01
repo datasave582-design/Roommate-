@@ -9,6 +9,7 @@ import {
   getCountFromServer, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { escapeHtml, formatDate, showToast, friendlyError, withLoading } from "../js/common.js";
+import { findBadWord, BAD_MSG } from "../js/badwords.js";
 import { TYPE_LABEL, getFeatures, setFeature, setLandlordEnabled, issuePropertyCode, listLinksForProperty } from "../js/property-data.js";
 
 const $ = (id) => document.getElementById(id);
@@ -50,11 +51,14 @@ function boot(user) {
   document.querySelectorAll(".nav-item").forEach((item) => item.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach((i) => i.classList.remove("active"));
     item.classList.add("active");
-    ["overview", "users", "rooms", "landlords", "ads", "gifts", "notice"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== item.dataset.tab));
+    ["overview", "users", "rooms", "landlords", "ads", "gifts", "cable", "refer", "help", "notice"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== item.dataset.tab));
     if (item.dataset.tab === "landlords") { loadFeature(); loadProps(true); }
     if (item.dataset.tab === "ads") { loadAdsFlag(); loadAds(); }
     if (item.dataset.tab === "gifts") loadGifts();
-    if (item.dataset.tab === "notice") loadNotice();
+    if (item.dataset.tab === "cable") loadCable();
+    if (item.dataset.tab === "refer") loadRefer();
+    if (item.dataset.tab === "help") loadHelp();
+    if (item.dataset.tab === "notice") { loadNotice(); loadGroupName(); loadQrLink(); }
   }));
   loadOverview(); loadUsers(true); loadRooms(true);
 }
@@ -64,7 +68,7 @@ async function count(q) { const s = await getCountFromServer(q); return s.data()
 async function loadOverview() {
   try {
     const U = collection(db, "users");
-    const [total, admins, students, rooms, pendingGifts, mocks, props, linked] = await Promise.all([
+    const [total, admins, students, rooms, pendingGifts, mocks, props, linked, cables, openTickets] = await Promise.all([
       count(U),
       count(query(U, where("role", "==", "roomAdmin"))),
       count(query(U, where("role", "==", "roommate"))),
@@ -72,12 +76,15 @@ async function loadOverview() {
       count(query(collection(db, "giftClaims"), where("status", "==", "pending"))),
       count(collection(db, "teamMocks")),
       count(collection(db, "properties")),
-      count(query(collection(db, "propertyLinks"), where("status", "==", "active")))
+      count(query(collection(db, "propertyLinks"), where("status", "==", "active"))),
+      count(collection(db, "cableClaims")).catch(() => 0),
+      count(query(collection(db, "complaints"), where("status", "==", "open"))).catch(() => 0)
     ]);
     const card = (l, v) => `<div class="stat-card"><div class="label">${l}</div><div class="value">${v}</div></div>`;
     $("statGrid").innerHTML = card("👥 Total users", total) + card("👨‍💼 Room Admins", admins) + card("📚 Student Corner", students)
       + card("🏠 Rooms", rooms) + card("🎁 Pending gifts", pendingGifts) + card("🏆 Team mocks", mocks)
-      + card("🏘️ PG / Hostel / Malik", props) + card("🔗 Connected rooms", linked);
+      + card("🏘️ PG / Hostel / Malik", props) + card("🔗 Connected rooms", linked)
+      + card("🔌 Free cable claims", cables) + card("🆘 Khuli shikayat / help", openTickets);
   } catch (e) { $("statGrid").innerHTML = `<div class="card" style="grid-column:1/-1;">${escapeHtml(friendlyError(e))}</div>`; }
 }
 
@@ -210,6 +217,158 @@ async function loadGifts() {
       } catch (e) { showToast(friendlyError(e)); }
     });
   } catch (e) { $("giftsList").innerHTML = `<div class="empty-state">${escapeHtml(friendlyError(e))}</div>`; }
+}
+
+// ================= CABLE (free C-to-C cable) =================
+async function loadCable() {
+  loadCableOffer();
+  try {
+    const snap = await getDocs(query(collection(db, "cableClaims"), orderBy("number"), limit(300)));
+    const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    await Promise.all(list.map(async (c) => {
+      try { const p = await getDoc(doc(db, "userPoints", c.id)); c.days = p.exists() ? Number(p.data().totalLogins) || 0 : 0; } catch (e) { c.days = 0; }
+    }));
+    const sent = list.filter((c) => c.status === "sent").length, noAddr = list.filter((c) => !c.address).length;
+    $("cableSummary").innerHTML = `Claim hui: <b>${list.length}</b> · Bheji gayi: <b>${sent}</b> · Address baaki: <b>${noAddr}</b>`;
+    $("cableList").innerHTML = list.length ? list.map((c) => `
+      <div class="person-row" style="flex-wrap:wrap;">
+        <div style="min-width:0;flex:1;"><div class="person-name">#${c.number} · ${escapeHtml(c.name || "—")}</div>
+          <div class="person-meta">${escapeHtml(c.phone || "")} · ${escapeHtml(c.email || "")} · ${c.days >= 7 ? "✅" : "⏳"} ${c.days}/7 din app use</div>
+          <div class="person-meta">${c.address ? `📍 ${escapeHtml(c.address)}, ${escapeHtml(c.city || "")} - ${escapeHtml(c.pincode || "")}` : "⏳ Address abhi nahi bhara"}${c.note ? " · " + escapeHtml(c.note) : ""}</div></div>
+        ${c.status === "sent" ? `<span class="pill pill-green">Bheji ✅</span>` : `<button class="btn btn-outline" style="width:auto;padding:8px 12px;" data-cable="${c.id}" ${c.address ? "" : "disabled"}>Bheji mark karo</button>`}
+      </div>`).join("") : `<div class="empty-state"><div class="emoji">🔌</div>Abhi kisi student ne claim nahi kiya.</div>`;
+    $("cableList").querySelectorAll("[data-cable]").forEach((b) => b.onclick = async () => {
+      const note = prompt("Student ko dikhne wala note (optional), e.g. 'Speed Post tracking: XXXX':", "");
+      if (note === null) return;
+      try { await updateDoc(doc(db, "cableClaims", b.dataset.cable), { status: "sent", note: note.trim().slice(0, 120), sentAt: serverTimestamp() }); showToast("Mark ho gaya."); loadCable(); }
+      catch (e) { showToast(friendlyError(e)); }
+    });
+  } catch (e) { $("cableList").innerHTML = `<div class="empty-state">${escapeHtml(friendlyError(e))}</div>`; }
+}
+
+// ================= REFER (5 dost = 1 cable) =================
+async function loadRefer() {
+  try {
+    const [rs, ws] = await Promise.all([
+      getDocs(query(collection(db, "referrals"), orderBy("createdAt", "desc"), limit(500))),
+      getDocs(query(collection(db, "referralRewards"), orderBy("createdAt", "desc"), limit(200)))
+    ]);
+    const refs = rs.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const rewards = ws.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const byCode = {};
+    refs.forEach((r) => { (byCode[r.code] = byCode[r.code] || []).push(r); });
+    const doneOf = (code) => (byCode[code] || []).filter((r) => (r.days || 0) >= 7).length;
+    const qualified = Object.keys(byCode).filter((c) => doneOf(c) >= 5).length;
+    $("referSummary").innerHTML = `Referral hue dost: <b>${refs.length}</b> · Referrer: <b>${Object.keys(byCode).length}</b> · 5 dost pure kar chuke: <b>${qualified}</b> · Address aaye: <b>${rewards.length}</b>`;
+    $("referRewards").innerHTML = rewards.length ? rewards.map((w) => {
+      const n = doneOf(w.id.slice(0, 8));
+      return `<div class="person-row" style="flex-wrap:wrap;">
+        <div style="min-width:0;flex:1;"><div class="person-name">${escapeHtml(w.name || "—")} · ${n >= 5 ? "✅" : "⚠️"} ${n}/5 dost pure</div>
+          <div class="person-meta">${escapeHtml(w.phone || "")} · ${escapeHtml(w.email || "")}</div>
+          <div class="person-meta">📍 ${escapeHtml(w.address || "")}, ${escapeHtml(w.city || "")} - ${escapeHtml(w.pincode || "")}${w.note ? " · " + escapeHtml(w.note) : ""}</div></div>
+        ${w.status === "sent" ? `<span class="pill pill-green">Bheji ✅</span>` : `<button class="btn btn-outline" style="width:auto;padding:8px 12px;" data-reward="${w.id}" ${n >= 5 ? "" : "disabled"}>Bheji mark karo</button>`}
+      </div>`;
+    }).join("") : `<div class="empty-state"><div class="emoji">📦</div>Abhi kisi ne address nahi bheja.</div>`;
+    $("referRewards").querySelectorAll("[data-reward]").forEach((b) => b.onclick = async () => {
+      const note = prompt("Student ko dikhne wala note (optional), e.g. 'Speed Post tracking: XXXX':", "");
+      if (note === null) return;
+      try { await updateDoc(doc(db, "referralRewards", b.dataset.reward), { status: "sent", note: note.trim().slice(0, 120), sentAt: serverTimestamp() }); showToast("Mark ho gaya."); loadRefer(); }
+      catch (e) { showToast(friendlyError(e)); }
+    });
+    $("referList").innerHTML = Object.keys(byCode).length ? Object.keys(byCode).map((code) => `
+      <div class="person-row" style="flex-wrap:wrap;">
+        <div style="min-width:0;flex:1;"><div class="person-name">Referrer code: ${escapeHtml(code)} · ${doneOf(code)}/5 pure</div>
+          <div class="person-meta">${byCode[code].map((r) => `${escapeHtml(r.name || "—")} (${Math.min(r.days || 0, 7)}/7)`).join(" · ")}</div></div>
+      </div>`).join("") : `<div class="empty-state"><div class="emoji">🤝</div>Abhi koi referral nahi.</div>`;
+  } catch (e) { $("referList").innerHTML = `<div class="empty-state">${escapeHtml(friendlyError(e))}</div>`; }
+}
+
+// cable offer ON/OFF + limit (appConfig/cable)
+let cableOn = true;
+async function loadCableOffer() {
+  try {
+    const s = await getDoc(doc(db, "appConfig", "cable"));
+    cableOn = !s.exists() || s.data().enabled !== false;
+    const limit = s.exists() ? Number(s.data().limit) || 0 : 50;   // doc na ho to default pehle 50
+    $("cableLimit").value = limit;
+    $("cableState").textContent = (cableOn ? "🟢 Offer ON" : "🔴 Offer OFF") + (limit ? ` — pehle ${limit} ko` : " — sabke liye");
+    $("cableToggle").textContent = cableOn ? "OFF karo" : "ON karo";
+    $("cableToggle").className = "btn " + (cableOn ? "btn-outline" : "btn-primary");
+  } catch (e) { $("cableState").textContent = friendlyError(e); }
+}
+async function saveCableOffer(enabled, limit) {
+  try { await setDoc(doc(db, "appConfig", "cable"), { enabled, limit, updatedAt: serverTimestamp() }); showToast("Offer save ho gaya."); }
+  catch (e) { showToast(friendlyError(e)); }
+  await loadCableOffer();
+}
+$("cableToggle").addEventListener("click", withLoading($("cableToggle"), () => saveCableOffer(!cableOn, Math.max(0, parseInt($("cableLimit").value, 10) || 0))));
+$("cableLimitSave").addEventListener("click", withLoading($("cableLimitSave"), () => saveCableOffer(cableOn, Math.max(0, parseInt($("cableLimit").value, 10) || 0))));
+
+// chat group ka naam (appConfig/chat)
+async function loadGroupName() {
+  try { const s = await getDoc(doc(db, "appConfig", "chat")); $("groupNameInput").value = s.exists() ? (s.data().groupName || "") : ""; } catch (e) { /* ignore */ }
+}
+$("groupNameSave").addEventListener("click", withLoading($("groupNameSave"), async () => {
+  const name = $("groupNameInput").value.trim().slice(0, 40);
+  if (findBadWord(name)) return showToast(BAD_MSG);
+  try { await setDoc(doc(db, "appConfig", "chat"), { groupName: name, updatedAt: serverTimestamp() }); showToast("Group ka naam badal gaya."); }
+  catch (e) { showToast(friendlyError(e)); }
+}));
+
+// poster QR ka link (appConfig/qr)
+async function loadQrLink() {
+  try { const s = await getDoc(doc(db, "appConfig", "qr")); $("qrLinkInput").value = s.exists() ? (s.data().url || "") : ""; } catch (e) { /* ignore */ }
+}
+$("qrLinkSave").addEventListener("click", withLoading($("qrLinkSave"), async () => {
+  const url = $("qrLinkInput").value.trim().slice(0, 300);
+  if (!/^https:\/\/\S+$/i.test(url)) return showToast("Link https:// se shuru hona chahiye.");
+  try { await setDoc(doc(db, "appConfig", "qr"), { url, updatedAt: serverTimestamp() }); showToast("QR ka link badal gaya."); }
+  catch (e) { showToast(friendlyError(e)); }
+}));
+
+// device lock hatao (deviceLocks)
+$("devUnlock").addEventListener("click", withLoading($("devUnlock"), async () => {
+  const uid = $("devUid").value.trim();
+  if (!uid) return showToast("Student ka UID likho.");
+  try {
+    const snap = await getDocs(query(collection(db, "deviceLocks"), where("uid", "==", uid)));
+    if (snap.empty) return showToast("Is UID ka koi device lock nahi mila.");
+    await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+    showToast(snap.size + " device lock hat gaya."); $("devUid").value = "";
+  } catch (e) { showToast(friendlyError(e)); }
+}));
+
+// ================= HELP / SHIKAYAT =================
+let helpStatus = "open";
+document.querySelectorAll("#helpFilter .chip").forEach((chip) => chip.addEventListener("click", () => {
+  document.querySelectorAll("#helpFilter .chip").forEach((c) => c.classList.remove("active"));
+  chip.classList.add("active"); helpStatus = chip.dataset.st; loadHelp();
+}));
+async function loadHelp() {
+  try {
+    const snap = await getDocs(query(collection(db, "complaints"), where("status", "==", helpStatus), limit(100)));
+    const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+    $("helpList").innerHTML = list.length ? list.map((t) => `
+      <div class="person-row" style="flex-wrap:wrap;">
+        <div style="min-width:0;flex:1;">
+          <div class="person-name">${t.type === "complaint" ? "📝" : "❓"} ${escapeHtml(t.category || "")} <span class="pill pill-gray">${escapeHtml(ROLE_LABEL[t.role] || t.role || "")}</span></div>
+          <div class="person-meta">${escapeHtml(t.name || "—")} · ${escapeHtml(t.phone || "")} · ${escapeHtml(t.email || "")} · ${t.createdAt ? formatDate(t.createdAt) : ""}</div>
+          <div style="margin:6px 0;white-space:pre-wrap;">${escapeHtml(t.message || "")}</div>
+          ${t.reply ? `<div class="person-meta">↩️ Aapka jawab: ${escapeHtml(t.reply)}</div>` : ""}
+        </div>
+        ${t.status === "open" ? `<button class="btn btn-primary" style="width:auto;padding:8px 12px;" data-reply="${t.id}">Jawab + Hal</button>` : `<button class="btn-text" data-reopen="${t.id}">Dobara kholo</button>`}
+      </div>`).join("") : `<div class="empty-state"><div class="emoji">🆘</div>${helpStatus === "open" ? "Koi khuli shikayat nahi 🎉" : "Abhi tak koi hal nahi hui."}</div>`;
+    $("helpList").querySelectorAll("[data-reply]").forEach((b) => b.onclick = async () => {
+      const reply = prompt("Student ko jawab likho (max 300 akshar):", "");
+      if (reply === null) return;
+      try { await updateDoc(doc(db, "complaints", b.dataset.reply), { status: "resolved", reply: reply.trim().slice(0, 300), repliedAt: serverTimestamp() }); showToast("Jawab bhej diya."); loadHelp(); loadOverview(); }
+      catch (e) { showToast(friendlyError(e)); }
+    });
+    $("helpList").querySelectorAll("[data-reopen]").forEach((b) => b.onclick = async () => {
+      try { await updateDoc(doc(db, "complaints", b.dataset.reopen), { status: "open" }); loadHelp(); loadOverview(); }
+      catch (e) { showToast(friendlyError(e)); }
+    });
+  } catch (e) { $("helpList").innerHTML = `<div class="empty-state">${escapeHtml(friendlyError(e))}</div>`; }
 }
 
 // ================= NOTICE =================
@@ -396,6 +555,12 @@ async function exportGifts() {
     list.map((c) => [c.id, c.uid, c.name, c.email, c.week, c.done, c.total, c.status, c.giftNote || "", fmtTs(c.createdAt), fmtTs(c.sentAt)]));
   return list.length;
 }
+async function exportCable() {
+  const list = (await fetchAll("cableClaims")).sort((a, b) => (a.number || 0) - (b.number || 0));
+  downloadCsv("free-cable", ["#", "UID", "Name", "Phone", "Email", "Address", "City", "Pincode", "Status", "Note", "Claimed", "Sent"],
+    list.map((c) => [c.number, c.uid, c.name, c.phone, c.email, c.address || "", c.city || "", c.pincode || "", c.status, c.note || "", fmtTs(c.createdAt), fmtTs(c.sentAt)]));
+  return list.length;
+}
 const wireExport = (id, fn, label) => $(id).addEventListener("click", withLoading($(id), async () => {
   try { const n = await fn(); showToast(`${label}: ${n} rows export ho gayi.`); } catch (e) { showToast(friendlyError(e)); }
 }));
@@ -403,6 +568,7 @@ wireExport("exportUsers", exportUsers, "Users");
 wireExport("exportRooms", exportRooms, "Rooms");
 wireExport("exportProps", exportProps, "PG/Malik");
 wireExport("exportGifts", exportGifts, "Gifts");
+wireExport("exportCable", exportCable, "Cable");
 $("exportAll").addEventListener("click", withLoading($("exportAll"), async () => {
   try { await exportUsers(); await exportRooms(); await exportProps(); await exportGifts(); showToast("4 CSV files download ho gayi."); }
   catch (e) { showToast(friendlyError(e)); }

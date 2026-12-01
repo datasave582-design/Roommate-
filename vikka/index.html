@@ -18,7 +18,7 @@
   .more-btn{margin:6px 0 20px;}
   .sub-list{margin-top:10px;padding:10px 12px;background:var(--bg);border-radius:12px;font-size:.84rem;}
   .sub-list div{padding:4px 0;}
-  /* 7 tabs: let the mobile bar scroll sideways instead of squeezing */
+  /* 9 tabs: let the mobile bar scroll sideways instead of squeezing */
   .bottom-nav{overflow-x:auto;scrollbar-width:none;}
   .bottom-nav::-webkit-scrollbar{display:none;}
   .nav-item{min-width:62px;}
@@ -154,9 +154,62 @@
       <div class="person-meta" style="margin-top:6px;">Note: Weekly Champion app me student ke phone par calculate hota hai — gift bhejne se pehle claim verify kar lo.</div>
     </section>
 
+    <!-- Cable -->
+    <section id="tab-cable" class="hidden">
+      <div class="section-title" style="margin-top:0;">🔌 Free C-to-C fast charging data cable</div>
+      <div class="card row" style="margin-bottom:12px;flex-wrap:wrap;">
+        <div><div class="person-name" id="cableState">…</div><div class="person-meta">Limit 0 = sabke liye. Limit lagao to utne claim ke baad offer apne aap band.</div></div>
+        <div style="display:flex;gap:8px;align-items:center;"><input type="number" id="cableLimit" min="0" max="100000" style="width:90px;padding:9px 10px;border:1.5px solid var(--border);border-radius:10px;" aria-label="Limit">
+        <button class="btn btn-outline" id="cableLimitSave" style="width:auto;padding:9px 12px;">Limit save</button>
+        <button class="btn btn-primary" id="cableToggle" style="width:auto;padding:9px 12px;">…</button></div>
+      </div>
+      <div class="card person-meta" id="cableSummary" style="margin-bottom:12px;"></div>
+      <button class="btn btn-outline" id="exportCable" style="width:auto;padding:8px 14px;margin-bottom:12px;">⬇ Export CSV</button>
+      <div id="cableList" class="card"></div>
+      <div class="person-meta" style="margin-top:6px;">Ek account = ek cable. Bhejne se pehle phone / address ek jaisa to nahi (duplicate account) — ye check kar lo.</div>
+    </section>
+
+    <!-- Refer -->
+    <section id="tab-refer" class="hidden">
+      <div class="section-title" style="margin-top:0;">🤝 Refer: 5 dost = 1 free cable</div>
+      <div class="card person-meta" id="referSummary" style="margin-bottom:12px;"></div>
+      <div class="section-title">📦 Cable maangne wale (address bhara)</div>
+      <div id="referRewards" class="card"></div>
+      <div class="section-title">Sab referrals (kisne kisko bulaya)</div>
+      <div id="referList" class="card"></div>
+      <div class="person-meta" style="margin-top:6px;">Dost "pura" tab maana jata hai jab uske 7 din pure hon (login ke alag din). Bhejne se pehle naam / phone / address duplicate to nahi, ye check kar lo.</div>
+    </section>
+
+    <!-- Help / Shikayat -->
+    <section id="tab-help" class="hidden">
+      <div class="chip-group" id="helpFilter" style="margin-bottom:14px;">
+        <div class="chip active" data-st="open">Khuli (open)</div>
+        <div class="chip" data-st="resolved">Hal ho gayi</div>
+      </div>
+      <div id="helpList" class="card"></div>
+    </section>
+
     <!-- Notice -->
     <section id="tab-notice" class="hidden">
-      <div class="section-title" style="margin-top:0;">🎁 Gift message (sab students ko dikhta hai)</div>
+      <div class="section-title" style="margin-top:0;">💬 Chat group ka naam</div>
+      <div class="card">
+        <div class="field"><input type="text" id="groupNameInput" maxlength="40" placeholder="Mukharji Nagar"></div>
+        <button class="btn btn-primary" id="groupNameSave">Naam badlo</button>
+        <div class="person-meta" style="margin-top:8px;">Sabke chat me naya naam turant dikhega. Khali chhodo to "Mukharji Nagar".</div>
+      </div>
+      <div class="section-title">🔗 Poster QR ka link (admin badal sakta hai)</div>
+      <div class="card">
+        <div class="field"><input type="url" id="qrLinkInput" maxlength="300" placeholder="https://... (app / play store / website link)"></div>
+        <button class="btn btn-primary" id="qrLinkSave">Link badlo</button>
+        <div class="person-meta" style="margin-top:8px;">Poster ka QR hamesha <b>go.html</b> kholta hai; wo yahan likhe link par bhej deta hai. QR dobara print/post karne ki zarurat nahi.</div>
+      </div>
+      <div class="section-title">📵 Device lock hatao</div>
+      <div class="card">
+        <div class="field"><input type="text" id="devUid" maxlength="60" placeholder="Student ka UID (Users list / Firebase Authentication se)"></div>
+        <button class="btn btn-primary" id="devUnlock">Lock hatao</button>
+        <div class="person-meta" style="margin-top:8px;">Ek device par ek hi account chalta hai. Student ne phone badla ho ya galti se lock ho gaya ho to yahan se hatao.</div>
+      </div>
+      <div class="section-title">🎁 Gift message (sab students ko dikhta hai)</div>
       <div class="card">
         <div class="field"><textarea id="noticeText" rows="3" maxlength="300" placeholder="e.g. Is hafte ka gift: notebook + pen set"></textarea></div>
         <button class="btn btn-primary" id="noticeSave">Save</button>
@@ -171,6 +224,9 @@
     <div class="nav-item" data-tab="landlords"><div class="nav-icon">🏘️</div>PG/Malik</div>
     <div class="nav-item" data-tab="ads"><div class="nav-icon">📢</div>Ads</div>
     <div class="nav-item" data-tab="gifts"><div class="nav-icon">🎁</div>Gifts</div>
+    <div class="nav-item" data-tab="cable"><div class="nav-icon">🔌</div>Cable</div>
+    <div class="nav-item" data-tab="refer"><div class="nav-icon">🤝</div>Refer</div>
+    <div class="nav-item" data-tab="help"><div class="nav-icon">🆘</div>Help</div>
     <div class="nav-item" data-tab="notice"><div class="nav-icon">📣</div>Notice</div>
   </div>
 </div>
