@@ -19,6 +19,9 @@ import {
 } from "../js/room-data.js";
 import { TYPE_LABEL, listenFeatures, listenRoomLink, connectRoomToProperty, disconnectRoom } from "../js/property-data.js";
 import { addNotification } from "../js/room-data.js";
+import { bindHelpButton } from "../js/support.js";
+import { mountCableBanner } from "../js/cable.js";
+import { mountReferCard } from "../js/refer.js";
 
 const $ = (id) => document.getElementById(id);
 let currentUser = null, roomId = null, roomData = null;
@@ -33,6 +36,8 @@ requireAuth({
     currentUser = user; myProfile = profile;
     mountStudy($("tab-study"), user);
     mountPoints($("ptsChip"), user.uid);   // +10 points once per day
+    mountCableBanner($("cableBanner"), user, profile);   // free C-to-C fast charging data cable
+    mountReferCard($("referCard"), user, profile);   // 5 dost refer = free cable
     modeCtl = initModeSwitch(applyMode);
     $("loader").classList.add("hidden");
     try {
@@ -625,6 +630,9 @@ $("confirmOk").addEventListener("click", async () => {
   $("confirmOverlay").classList.add("hidden");
   if (confirmCb) await confirmCb();
 });
+
+// ================= HELP / SHIKAYAT / MOBILE =================
+bindHelpButton($("helpBtn"), () => ({ user: currentUser, profile: myProfile }));
 
 // ================= LOGOUT =================
 $("logoutBtn").addEventListener("click", () => confirmAction("Log out?", "You'll need to log in again to access your room.", async () => {

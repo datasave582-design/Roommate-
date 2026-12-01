@@ -39,6 +39,7 @@
     <div><div class="greet" id="greetText">Good Morning 👋</div><div class="room-name" id="roomNameText">—</div></div>
     <div style="display:flex;gap:10px;">
       <span class="pts-chip hidden" id="ptsChip"></span>
+      <button class="icon-btn" id="helpBtn" title="Help / Shikayat">❓</button>
       <button class="icon-btn" id="chatBtn" title="Mukharji Nagar chat" onclick="location.href='../chat/index.html'">💬</button>
       <button class="icon-btn" id="notifBtn">🔔<span id="notifDot" class="badge-dot hidden"></span></button>
       <button class="icon-btn" id="logoutBtn">⏻</button>
@@ -46,6 +47,8 @@
   </div>
 
   <div class="app-body">
+    <div id="cableBanner"></div>
+    <div id="referCard"></div>
     <div class="mode-switch" role="tablist" aria-label="Section">
       <button type="button" data-mode="room" class="active">🏠 Roommate</button>
       <button type="button" data-mode="study">📚 Studies</button>
