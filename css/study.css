@@ -1,0 +1,45 @@
+/* study.css — Study Hub (goals, tasks, focus, notes, progress) */
+.st-tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none;}
+.st-tabs::-webkit-scrollbar{display:none;}
+.st-tabs .chip{white-space:nowrap;}
+.st-morning{background:radial-gradient(420px 200px at 100% 0%,rgba(255,180,58,.28),transparent 60%),linear-gradient(135deg,var(--blue),var(--ink));color:#fff;border-radius:var(--radius);padding:22px;margin-bottom:14px;box-shadow:var(--shadow);}
+.st-morning .hi{font-size:0.8rem;opacity:.8;font-weight:600;}
+.st-morning .q{font-size:1.02rem;font-weight:600;line-height:1.45;margin:8px 0 6px;}
+.st-morning .a{font-size:0.78rem;opacity:.75;}
+.st-row{display:flex;gap:12px;align-items:center;}
+.st-ring{--p:0;width:74px;height:74px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:conic-gradient(var(--green) calc(var(--p)*1%),var(--border) 0);position:relative;}
+.st-ring::before{content:"";position:absolute;inset:8px;background:var(--card);border-radius:50%;}
+.st-ring span{position:relative;font-weight:700;font-size:0.95rem;}
+.st-bar{height:8px;background:var(--border);border-radius:8px;overflow:hidden;}
+.st-bar i{display:block;height:100%;background:var(--green);border-radius:8px;transition:width .3s;}
+.st-task{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);}
+.st-task:last-child{border-bottom:none;}
+.st-check{width:28px;height:28px;border-radius:9px;border:2px solid var(--border);background:#fff;flex:none;font-size:0.9rem;color:#fff;display:flex;align-items:center;justify-content:center;}
+.st-check.on{background:var(--green);border-color:var(--green);}
+.st-task .t{font-weight:600;font-size:0.92rem;}
+.st-task .t.done{text-decoration:line-through;color:var(--text-dim);}
+.st-task .m{font-size:0.76rem;color:var(--text-dim);margin-top:2px;}
+.st-x{background:none;color:var(--text-dim);font-size:1rem;padding:6px;margin-left:auto;}
+.st-timer{font-size:clamp(2.8rem,14vw,4rem);font-weight:800;text-align:center;letter-spacing:.02em;margin:10px 0 14px;font-variant-numeric:tabular-nums;}
+.st-btns{display:flex;gap:10px;margin-top:12px;}
+.st-bars{display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:10px;}
+.st-bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:0.68rem;color:var(--text-dim);gap:4px;}
+.st-bars b{width:100%;background:linear-gradient(var(--blue),#8A7CF0);border-radius:6px 6px 0 0;min-height:3px;}
+.st-note{padding:14px 0;border-bottom:1px solid var(--border);}
+.st-note:last-child{border-bottom:none;}
+.st-note .b{font-size:0.82rem;color:var(--text-dim);margin-top:4px;white-space:pre-wrap;max-height:3.6em;overflow:hidden;}
+.st-topic{display:flex;align-items:center;gap:10px;padding:9px 0;font-size:0.88rem;}
+.st-sub{font-size:0.8rem;font-weight:700;color:var(--text-dim);margin:14px 0 4px;}
+.st-fab{margin-top:4px;}
+.st-delta-up{color:var(--green);font-weight:700;}
+.st-delta-down{color:var(--red);font-weight:700;}
+.st-opt{display:block;width:100%;text-align:left;padding:13px 14px;margin-bottom:8px;border:1.5px solid var(--border);border-radius:12px;background:#FBFAFF;font-size:.93rem;color:var(--text);transition:border-color .12s,background .12s;}
+.st-opt:hover{border-color:var(--blue);}
+.st-opt.on{border-color:var(--blue);background:var(--blue-light);font-weight:600;}
+.st-alert{padding:12px 14px;border-radius:10px;font-size:.85rem;margin-bottom:10px;font-weight:500;line-height:1.4;}
+.st-alert.red{background:var(--red-bg);color:var(--red);}
+.st-alert.orange{background:var(--orange-bg);color:var(--orange);}
+.st-alert.green{background:var(--green-bg);color:var(--green);}
+
+/* desktop: study cards breathe a bit */
+@media(min-width:900px){.st-tabs{flex-wrap:wrap;overflow:visible;}.st-ring{width:84px;height:84px;}}
