@@ -1,7 +1,7 @@
 {
   "id": "./index.html",
   "name": "Vikka Studies",
-  "short_name": "VS",
+  "short_name": "Vikka Studies",
   "description": "Room ka poora hisaab, sabke saamne clear.",
   "start_url": "./index.html",
   "scope": "./",
