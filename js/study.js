@@ -1,13 +1,11 @@
 // study.js — Study Hub: goals + syllabus, daily tasks with time, morning motivation,
-// focus timer, notes, mock-test log and progress. Data is private per user:
+// typing speed test, notes, mock-test log and progress. Data is private per user:
 // users/{uid}/study_* (see firestore.rules).
 import { db, ROOT_PATH } from "./firebase-config.js";
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, query, where, orderBy, limit, getDoc, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { showToast, escapeHtml as esc } from "./common.js";
-import { askAI } from "./study-ai.js";
-import { uploadStudyDoc, openStudyDoc, deleteStudyDoc, fmtSize, DOC_MAX_MB, DOC_MAX_FILES, DOC_ACCEPT } from "./study-docs.js";
 
 const TEAM = "Vikka"; // gift team name shown to students
 
@@ -60,15 +58,11 @@ export function mountStudy(root, user) {
   const col = (n) => collection(db, "users", uid, n);
   const S = { study_goals: [], study_topics: [], study_tasks: [], study_notes: [], study_sessions: [], study_tests: [], study_mocks: [], study_qbank: [], study_joins: [], study_docs: [] };
   let prefs = { morningTime: "06:30", reminders: true };
-  let tab = "today", dailyAffair = null, affairLoading = true, openGoal = null, noteQ = "", quiz = null, aiBusy = false, claims = [], giftCfg = {}, teamMocks = [], isTeam = false;
-  const qbOpen = new Set();
-  const tm = { total: 1500, left: 1500, running: false, endAt: 0, id: null, subject: "General", nextCheckAt: 0, checks: 0 };
+  let tab = "today", dailyAffair = null, affairLoading = true, openGoal = null, noteQ = "", claims = [], giftCfg = {}, teamMocks = [];
 
   root.innerHTML = `<div class="st-tabs" id="stTabs"></div><div id="stBody"></div>`;
   const body = root.querySelector("#stBody");
 
-  let aiMock = null, pendingFile = null;
-  const loadAiMock = () => getDoc(doc(db, "aiMockState", uid)).then((x) => { aiMock = x.exists() ? x.data() : null; queueRender(); }).catch(() => {});
 
   // ---------- live data ----------
   // ~14 listeners fire at load; re-rendering on each one made the screen flicker and
@@ -155,14 +149,16 @@ export function mountStudy(root, user) {
 
   // ---------- views ----------
   function render() {
+    if (tab === "typing" && typ.running) return; // test chalte waqt screen refresh nahi hoga
+    if (tab !== "typing") typLeave();
     const tabs = [
       ["today", "🏠 Mission"], ["affairs", "📰 Current Affairs"],
       ["goals", "🎯 Goals"],
-      ["focus", "⏱️ Focus"], ["practice", "🧠 Practice"], ["notes", "📝 Notes"], ["course", "📎 Mera Course"],
+      ["typing", "⌨️ Typing Test"], ["notes", "📝 Notes"],
       ["tools", "🛠️ Student Tools"], ["progress", "📊 Progress"]
     ];
     root.querySelector("#stTabs").innerHTML = tabs.map(([k,l]) => `<div class="chip ${tab===k?"active":""}" data-act="tab" data-v="${k}">${l}</div>`).join("");
-    const views = {today:vToday, affairs:vAffairs, goals:vGoals, focus:vFocus, practice:vPractice, tools:vTools, notes:vNotes, course:vCourse, progress:vProgress};
+    const views = {today:vToday, affairs:vAffairs, goals:vGoals, typing:vTyping, tools:vTools, notes:vNotes, progress:vProgress};
     body.innerHTML = (views[tab] || vToday)();
     document.dispatchEvent(new CustomEvent("vikka:studytab", { detail: tab }));
     { // Home ke upar dikhne wala goal card (js/offers.js) — nazdeeki upcoming exam wala goal
@@ -170,7 +166,7 @@ export function mountStudy(root, user) {
       const c = g && g.createdAt;
       document.dispatchEvent(new CustomEvent("vikka:goal", { detail: g ? { title: g.title, exam: g.exam, date: g.targetDate || "", pct: goalPct(g), created: c && c.toMillis ? c.toMillis() : null } : null }));
     }
-    if (tab === "focus") tick();
+    if (tab === "typing") typBind();
     if (openGoal) { const sh = document.querySelector("#stSheet .sheet"); if (sh) sh.innerHTML = goalSheet(openGoal); }
   }
   function vAffairs() {
@@ -186,8 +182,8 @@ export function mountStudy(root, user) {
     const h=new Date().getHours(), greet=h<12?"Good Morning":h<17?"Good Afternoon":"Good Evening";
     const [q,tag]=quoteOfDay();
     return `<div class="st-morning"><div class="hi">${greet}, ${esc(user.displayName||"Student")} 👋</div><div class="q">“${esc(q)}”</div><div class="a">— ${tag}</div></div>
-      ${teamBanner()}${giftBanner()}
-      <div class="stat-grid"><div class="stat-card"><div class="label">🔥 Study Streak</div><div class="value">${streak()} din</div></div><div class="stat-card"><div class="label">Aaj ka Focus</div><div class="value">${fmtMin(minsOn(today))}</div></div></div>
+      ${giftBanner()}
+      <div class="stat-grid"><div class="stat-card"><div class="label">🔥 Study Streak</div><div class="value">${streak()} din</div></div><div class="stat-card"><div class="label">⌨️ Typing Best (WPM)</div><div class="value" style="font-size:1.05rem">${typBestText()}</div></div></div>
       <div class="card"><div class="st-row"><div class="st-ring" style="--p:${pct}"><span>${pct}%</span></div><div style="flex:1"><b>Daily Study Mission</b><div class="person-meta">${done}/${tasks.length} missions complete</div></div><button class="btn btn-primary" style="width:auto;padding:10px 14px" data-act="taskAdd">+ Mission</button></div></div>
       <div class="card">${tasks.length?tasks.map(taskRow).join(""):`<div class="empty-state" style="padding:20px"><div class="emoji">🎯</div>Aaj ka mission add karein.</div>`}</div>
       <div class="card"><b>📰 Aaj ki Current Affairs</b><p class="person-meta">Vikka Team ki daily post padhne ke liye Current Affairs tab kholen.</p><button class="btn btn-outline" data-act="tab" data-v="affairs">Current Affairs padhein</button></div>
@@ -196,7 +192,7 @@ export function mountStudy(root, user) {
         <button class="btn btn-outline" data-act="notifOn">🔔 Notifications ON karo</button>
         <div class="person-meta" style="margin-top:8px">Mission ke time par reminder tab aata hai jab app khula ho ya install ho.</div></div>
       <div class="card"><b>🔄 Revision Reminder</b><p class="person-meta">Revision ke liye alag mission banayein aur time set karein, reminder usi schedule ke mutabik aayega.</p><button class="btn btn-outline" data-act="taskAdd">+ Revision Mission</button></div>
-      <div class="card"><b>⏱️ Focus Timer</b><p class="person-meta">25 minute focus session shuru karein.</p><button class="btn btn-outline" data-act="tab" data-v="focus">Focus Timer kholen</button></div>`;
+      <div class="card"><b>⌨️ Typing Speed Test</b><p class="person-meta">Hindi ya English me apni typing speed (WPM) aur accuracy check karein.</p><button class="btn btn-outline" data-act="tab" data-v="typing">Typing Test shuru karein</button></div>`;
   }
 
   const taskRow = (t) => `<div class="st-task"><button class="st-check ${t.done ? "on" : ""}" data-act="taskDone" data-id="${t.id}">${t.done ? "✓" : ""}</button>
@@ -223,25 +219,6 @@ export function mountStudy(root, user) {
     <button class="btn btn-outline" style="margin-top:10px;color:var(--red)" data-act="goalDel" data-id="${id}">🗑️ Goal Delete</button>`;
   }
 
-  function vFocus() {
-    return `<div class="card"><div class="field"><label>Subject</label><select id="fcSub">${subjects().map((s) => `<option ${s === tm.subject ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
-    <div class="chip-group">${[25, 45, 60, 90].map((m) => `<div class="chip ${tm.total === m * 60 ? "active" : ""}" data-act="tmPreset" data-v="${m}">${m} min</div>`).join("")}</div>
-    <div class="st-timer" id="fcTime">25:00</div>
-    <div class="st-btns"><button class="btn btn-primary" data-act="${tm.running ? "tmPause" : "tmStart"}">${tm.running ? "⏸ Pause" : "▶ Start"}</button><button class="btn btn-outline" data-act="tmSave">✔ Stop & Save</button></div>
-    <div class="person-meta" style="margin-top:10px;text-align:center">Screen lock ya app background hone par bhi timer ko pause nahi kiya jayega.</div></div>
-    <div class="card"><div style="font-weight:700;margin-bottom:6px">Aaj ke sessions</div>${S.study_sessions.filter((x) => x.date === ds()).map((x) => `<div class="person-row"><div class="person-name">${esc(x.subject)}</div><span class="pill pill-green">${fmtMin(x.mins)}</span></div>`).join("") || '<div class="person-meta">Abhi koi session nahi.</div>'}</div>`;
-  }
-  function tick() {
-    const el = document.getElementById("fcTime");
-    if (el) el.textContent = `${pad(Math.floor(tm.left / 60))}:${pad(tm.left % 60)}`;
-  }
-  function tmStop() { clearInterval(tm.id); tm.running = false; }
-  async function tmLog(mins) {
-    if (mins < 1) return showToast("1 minute se kam — save nahi hua.");
-    await add("study_sessions", { date: ds(), mins, subject: tm.subject });
-    showToast(`✅ ${fmtMin(mins)} padhai save ho gayi!`);
-  }
-
   function vNotes() {
     return `<button class="btn btn-primary" data-act="noteAdd" style="margin-bottom:12px">📝 Naya Note</button>
     <div class="field"><input id="noteSearch" placeholder="🔍 Notes me dhundo…" value="${esc(noteQ)}"></div><div class="card" id="nList">${notesList()}</div>`;
@@ -250,33 +227,6 @@ export function mountStudy(root, user) {
     const q = noteQ.toLowerCase();
     const l = S.study_notes.filter((n) => !q || (n.title + n.body + n.subject).toLowerCase().includes(q)).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
     return l.map((n) => `<div class="st-note" data-act="noteEdit" data-id="${n.id}"><div class="row"><div style="font-weight:600">${n.pinned ? "📌 " : ""}${esc(n.title)}</div><span class="pill pill-gray">${esc(n.subject || "General")}</span></div><div class="b">${esc(n.body)}</div></div>`).join("") || `<div class="empty-state" style="padding:24px"><div class="emoji">📝</div>Koi note nahi mila.</div>`;
-  }
-
-  // ---------- Mera Course / Coaching: syllabus, time-table, notes upload ----------
-  const DOC_KINDS = ["Syllabus", "Time-table", "Notes / Material", "Fees receipt", "Test series", "Other"];
-  const docRow = (d) => `<div class="person-row"><div style="min-width:0"><div class="person-name" style="word-break:break-word">${esc(d.name)}</div><div class="person-meta">${d.course ? esc(d.course) + " · " : ""}${esc(d.kind || "Other")} · ${fmtSize(d.size || 0)}</div></div><div style="display:flex;gap:4px;align-items:center"><button class="btn-text" data-act="docOpen" data-id="${d.id}">Kholo</button><button class="st-x" data-act="docDel" data-id="${d.id}">✕</button></div></div>`;
-  function vCourse() {
-    const docs = [...S.study_docs].sort((a, b) => (b.ts || 0) - (a.ts || 0)), full = docs.length >= DOC_MAX_FILES;
-    return `<div class="card"><div style="font-weight:800;font-size:1.05rem">📎 Mera Course / Coaching</div>
-      <div class="person-meta" style="margin:5px 0 12px">Jo course ya coaching kar rahe ho, uska syllabus, time-table, notes ya receipt yahan rakho. Sirf aap dekh sakte ho.</div>
-      <div class="field"><label>Coaching / Course ka naam</label><input id="dcName" maxlength="80" placeholder="e.g. Vikka Classes — SSC Batch"></div>
-      <div class="field"><label>Ye file kya hai?</label><select id="dcKind">${DOC_KINDS.map((k) => `<option>${esc(k)}</option>`).join("")}</select></div>
-      <div class="field"><label>File chuno (PDF, photo, Word, PPT, Excel — max ${DOC_MAX_MB} MB)</label><input type="file" id="dcFile" accept="${DOC_ACCEPT}"></div>
-      <button class="btn btn-primary" data-act="docUpload" ${full ? "disabled" : ""}>⬆ Upload karo</button>
-      <div class="person-meta" id="dcMsg" style="margin-top:8px">${full ? `Maximum ${DOC_MAX_FILES} files. Pehle koi purani file delete karo.` : pendingFile ? `Chuni hui: ${esc(pendingFile.name)} (${fmtSize(pendingFile.size)})` : `${docs.length}/${DOC_MAX_FILES} files`}</div></div>
-    <div class="card">${docs.map(docRow).join("") || '<div class="empty-state" style="padding:20px"><div class="emoji">📎</div>Abhi koi file nahi.</div>'}</div>`;
-  }
-  async function docUpload() {
-    const f = pendingFile || (root.querySelector("#dcFile") || {}).files?.[0];
-    if (!f) return showToast("Pehle file chuno.");
-    if (S.study_docs.length >= DOC_MAX_FILES) return showToast(`Maximum ${DOC_MAX_FILES} files.`);
-    const course = ((root.querySelector("#dcName") || {}).value || "").trim().slice(0, 80), kind = (root.querySelector("#dcKind") || {}).value || "Other";
-    showToast("Upload ho rahi hai…");
-    try {
-      const rec = await uploadStudyDoc(uid, f);
-      await add("study_docs", { ...rec, course, kind, ts: Date.now() });
-      pendingFile = null; showToast("File save ho gayi ✅");
-    } catch (e) { showToast(e.message || "Upload nahi ho paya."); }
   }
 
   function vTools() {
@@ -306,7 +256,7 @@ export function mountStudy(root, user) {
     ${planCard()}${levelCard()}${giftCard()}
     <div class="card"><div style="font-weight:700">Pichhle 7 din (padhai)</div><div class="st-bars">${days.map((x) => `<div><span>${x.m ? fmtMin(x.m) : ""}</span><b style="height:${Math.round(100 * x.m / max)}%"></b>${x.l}</div>`).join("")}</div></div>
     <div class="section-title" style="margin-top:6px">🎯 Goal progress</div><div class="card">${S.study_goals.map((g) => `<div style="margin:6px 0 14px"><div class="row"><b style="font-size:.9rem">${esc(g.title)}</b><span class="pill pill-green">${goalPct(g)}%</span></div><div class="st-bar" style="margin-top:8px"><i style="width:${goalPct(g)}%"></i></div></div>`).join("") || '<div class="person-meta">Goal set karo to yahan progress dikhega.</div>'}</div>
-    <div class="section-title">📚 Subject-wise time</div><div class="card">${Object.entries(bySub).sort((a, b) => b[1] - a[1]).map(([s, m]) => `<div class="person-row"><div class="person-name">${esc(s)}</div><span class="pill pill-gray">${fmtMin(m)}</span></div>`).join("") || '<div class="person-meta">Focus timer chalao, time yahan judega.</div>'}</div>
+    <div class="section-title">📚 Subject-wise time</div><div class="card">${Object.entries(bySub).sort((a, b) => b[1] - a[1]).map(([s, m]) => `<div class="person-row"><div class="person-name">${esc(s)}</div><span class="pill pill-gray">${fmtMin(m)}</span></div>`).join("") || '<div class="person-meta">Abhi koi record nahi.</div>'}</div>
     <div class="row section-title"><span>📊 Mock Tests</span><button class="btn-text" data-act="testAdd">+ Score jodo</button></div>
     <div class="card">${tests.map((t, i) => { const dl = i ? pc(t) - pc(tests[i - 1]) : null; return `<div class="person-row"><div><div class="person-name">${esc(t.name)}</div><div class="person-meta">${t.date} · ${t.score}/${t.total}</div></div><div><span class="pill pill-green">${pc(t)}%</span>${dl === null ? "" : ` <span class="${dl >= 0 ? "st-delta-up" : "st-delta-down"}">${dl >= 0 ? "▲" : "▼"}${Math.abs(dl)}</span>`}</div></div>`; }).reverse().join("") || '<div class="person-meta">Mock test ka score likho, improvement dikhega.</div>'}</div>`;
   }
@@ -336,26 +286,12 @@ export function mountStudy(root, user) {
     const score = Math.round(40 * tr + 40 * Math.min(1, mins / tgt) + 20 * days / 7);
     return { score, label: score >= 70 ? "✅ Track par ho, aise hi chalte raho" : score >= 40 ? "⚠️ Thoda bhatak rahe ho, focus badhao" : "🚨 Goal se bhatak gaye — aaj se wapas track par aao", color: score >= 70 ? "var(--green)" : score >= 40 ? "var(--orange)" : "var(--red)" };
   }
-  // AI mock: goal set hone ke 7 din baad, phir har 7 din me ek (server bhi yahi rule lagata hai).
-  const MOCK_GAP = 7;
-  function mockInfo() {
-    const dayOf = (c) => ds(new Date(c && c.toMillis ? c.toMillis() : c && c.seconds ? c.seconds * 1000 : Date.now()));
-    const cands = S.study_mocks.map((m) => m.date);
-    if (aiMock && aiMock.lastMockAt) cands.push(dayOf(aiMock.lastMockAt));
-    const last = cands.sort().pop() || null;
-    const goalDay = S.study_goals.length ? S.study_goals.map((g) => dayOf(g.createdAt)).sort()[0] : null;
-    const anchor = last || goalDay;
-    if (!anchor) return { last: null, days: 0, due: false, left: MOCK_GAP };
-    const days = Math.floor((new Date(ds()) - new Date(anchor)) / 864e5);
-    return { last, days, due: days >= MOCK_GAP, left: Math.max(0, MOCK_GAP - days) };
-  }
   function alerts() {
     const a = [], today = ds(), g = primary(), now = new Date();
-    if (g && g.dailyHours && now.getHours() >= 15 && minsOn(today) < g.dailyHours * 60 * 0.4) a.push(["red", `Aaj sirf ${fmtMin(minsOn(today))} padhai hui, target ${g.dailyHours}h hai. Abhi Focus timer chalao.`]);
     const over = S.study_tasks.filter((t) => t.date < today && !t.done).length;
     if (over >= 3) a.push(["orange", `${over} purane tasks chhoot gaye. Aaj unhe nipta lo ya naye din par daalo.`]);
     const last = [...activeDays()].sort().pop();
-    if (last) { const gap = Math.floor((new Date(today) - new Date(last)) / 864e5); if (gap >= 2) a.push(["red", `${gap} din se koi padhai record nahi hui. Sirf 25 min ka session karke streak wapas shuru karo.`]); }
+    if (last) { const gap = Math.floor((new Date(today) - new Date(last)) / 864e5); if (gap >= 2) a.push(["red", `${gap} din se koi padhai record nahi hui. Aaj ek mission complete karke streak wapas shuru karo.`]); }
     if (g && g.targetDate) {
       const left = Math.ceil((new Date(g.targetDate) - new Date(today)) / 864e5), tp = S.study_topics.filter((t) => t.goalId === g.id), rem = tp.filter((t) => t.status !== "done").length;
       const recent = tp.filter((t) => t.doneAt && t.doneAt > Date.now() - 14 * 864e5).length / 14, need = left > 0 ? rem / left : 0;
@@ -367,15 +303,9 @@ export function mountStudy(root, user) {
     if (tot >= 120 && top && top[1] / tot > 0.7 && subjects().length > 3) a.push(["orange", `Zyada time sirf "${top[0]}" par ja raha hai. Baaki subjects ko bhi time do.`]);
     const wt = weakPlanTopics();
     if (wt.length) a.push(["orange", `🧭 Kamzor topics mile: ${wt.slice(0, 2).map((x) => x.t).join(", ")}. Progress tab me padhai ka plan dekho.`]);
-    const mi = mockInfo();
-    if (mi.due) a.push(["orange", "🧠 Aapka 7-din ka AI mock test ready hai — Practice tab me do."]);
     return a;
   }
   const alertsHtml = () => alerts().map(([l, t]) => `<div class="st-alert ${l}">${l === "red" ? "🚨" : "⚠️"} ${esc(t)}</div>`).join("");
-  function focusCard() {
-    const f = focus(); if (!f) return "";
-    return `<div class="card"><div class="row"><div style="font-weight:700">🎯 Focus Score (7 din)</div><span class="pill pill-gray">${f.score}/100</span></div><div class="st-bar" style="margin:10px 0 8px"><i style="width:${f.score}%;background:${f.color}"></i></div><div class="person-meta" style="color:${f.color};font-weight:600">${f.label}</div></div>`;
-  }
   function levelCard() {
     const x = xpInfo(), w = weekStats(), c = w.cur, p = c.n ? Math.round(100 * c.d / c.n) : 0;
     return `<div class="card"><div class="row"><div><div style="font-weight:700">⚡ Level ${x.L} · ${x.title}</div><div class="person-meta">${x.xp} XP · agle level me ${x.next} XP</div></div><span class="pill pill-orange">⭐ ${w.champs} Weekly</span></div>
@@ -383,112 +313,6 @@ export function mountStudy(root, user) {
     <div class="person-meta"><b>Weekly Challenge:</b> ${c.n < 5 ? "Is hafte kam se kam 5 tasks plan karo" : `80% tasks complete karo → ⭐ Champion badge (${c.d}/${c.n}, ${p}%)`}</div>
     ${c.n >= 5 ? `<div class="st-bar" style="margin-top:8px"><i style="width:${Math.min(100, Math.round(p / 0.8))}%;background:${p >= 80 ? "var(--green)" : "var(--blue)"}"></i></div>` : ""}</div>`;
   }
-  // ---------- practice: AI mock tests, previous-year-style papers, question bank ----------
-  const oneQ = (x) => `<div class="st-note"><div class="row"><div style="font-weight:600;font-size:.9rem">${esc(x.q)}</div><button class="st-x" data-act="qbDel" data-id="${x.id}">✕</button></div>
-    <div class="person-meta">${x.year ? x.year + " · " : ""}${esc(x.subject || "General")}${x.wrong ? " · ❌ galti" : ""}</div>
-    ${x.options && x.options.length ? `<div class="b" style="max-height:none">${x.options.map((o, i) => `${"ABCD"[i]}. ${esc(o)}`).join("\n")}</div>` : ""}
-    ${qbOpen.has(x.id) ? `<div class="card" style="background:var(--green-bg);margin:8px 0 0;box-shadow:none"><b>Answer:</b> ${esc(x.answerText || "")}${x.explanation ? `<div class="person-meta">${esc(x.explanation)}</div>` : ""}</div>` : `<button class="btn-text" data-act="qbShow" data-id="${x.id}">Answer dikhao</button>`}</div>`;
-
-  function vPractice() {
-    if (aiBusy) return `<div class="card empty-state"><div class="emoji">🤖</div>AI aapke liye sawal bana raha hai…<br>10-30 second lagte hain.</div>`;
-    if (quiz) return quiz.done ? vResult() : vQuestion();
-    const gs = S.study_goals, mi = mockInfo();
-    if (!gs.length) return teamHead() + `<div class="empty-state"><div class="emoji">🧠</div>Pehle 🎯 Goals me apna exam goal set karo. Phir yahan mock test aur practice milega.</div>`;
-    const subs = subjects().filter((s) => s !== "General"), qb = [...S.study_qbank].sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    return teamHead() + `<div class="card"><div class="row"><div><div style="font-weight:700">🧠 7-Din AI Mock Test</div><div class="person-meta">${mi.last ? `Last: ${mi.last} (${mi.days} din pehle)` : `Goal set hue ${mi.days} din ho gaye`}</div></div><span class="pill ${mi.due ? "pill-green" : "pill-gray"}">${mi.due ? "Ready ✅" : mi.left + " din baaki"}</span></div>
-      ${mi.due ? `<div class="field" style="margin-top:12px"><label>Goal</label><select id="pcGoal">${gs.map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join("")}</select></div>
-      <button class="btn btn-primary" data-act="mockStart">🚀 Mock Test Shuru (15 sawal)</button>
-      <div class="person-meta" style="margin-top:8px">Sawal aapke chal rahe / complete topics se AI banata hai. Agla mock 7 din baad.</div>`
-      : `<div class="st-bar" style="margin:12px 0 8px"><i style="width:${Math.round(100 * (MOCK_GAP - mi.left) / MOCK_GAP)}%"></i></div><div class="person-meta">🔒 Goal set karke 7 din padhai karo, tab AI mock test khulega. Uske baad har 7 din me ek. Abhi <b>${mi.left} din</b> baaki.</div>`}</div>
-    <div class="card"><div style="font-weight:700;margin-bottom:10px">📄 Previous Year Style Practice</div>
-      <div class="field"><label>Saal</label><select id="pcYear">${[...Array(11)].map((_, i) => `<option>${2025 - i}</option>`).join("")}</select></div>
-      <div class="field"><label>Subject</label><select id="pcSub"><option>Mixed</option>${subs.map((s) => `<option>${esc(s)}</option>`).join("")}</select></div>
-      <button class="btn btn-outline" data-act="pyqStart">📄 10 Sawal Banao</button>
-      <div class="person-meta" style="margin-top:8px">AI us saal ke pattern aur level par practice sawal banata hai. Ye asli paper ki copy nahi hain. Asli PYQ official site se lekar neeche "Apna sawal" me jodo.</div></div>
-    ${syllabusCard()}
-    <div class="row section-title"><span>📒 Question Bank (${qb.length})</span><button class="btn-text" data-act="qbAdd">+ Apna sawal</button></div>
-    <div class="card">${qb.map(oneQ).join("") || '<div class="person-meta">Galat jawab aur aapke jode hue PYQ yahan save hote hain, revision ke liye.</div>'}</div>`;
-  }
-  function vQuestion() {
-    const q = quiz.qs[quiz.i], n = quiz.qs.length, sel = quiz.ans[quiz.i];
-    return `<div class="card"><div class="row"><b style="font-size:.9rem">${esc(quiz.title)}</b><span>${quiz.endAt ? '<span class="pill pill-red" id="qLeft">--:--</span> ' : ""}<span class="pill pill-gray">${quiz.i + 1}/${n}</span></span></div><div class="st-bar" style="margin:10px 0"><i style="width:${Math.round(100 * (quiz.i + 1) / n)}%"></i></div>
-      <div style="font-weight:600;line-height:1.5;margin:12px 0">${esc(q.q)}</div>
-      ${q.options.map((o, i) => `<button class="st-opt ${sel === i ? "on" : ""}" data-act="qAns" data-v="${i}">${"ABCD"[i]}. ${esc(o)}</button>`).join("")}
-      <div class="st-btns">${quiz.i > 0 ? `<button class="btn btn-outline" data-act="qNav" data-v="-1">← Peeche</button>` : ""}${quiz.i < n - 1 ? `<button class="btn btn-primary" data-act="qNav" data-v="1">Aage →</button>` : `<button class="btn btn-primary" data-act="qSubmit">✔ Submit</button>`}</div>
-      <button class="btn-text" style="margin-top:8px" data-act="qExit">Test chhodo</button></div>`;
-  }
-  function vResult() {
-    const n = quiz.qs.length, p = Math.round(100 * quiz.score / n), wrong = quiz.qs.map((q, i) => ({ q, i })).filter((x) => quiz.ans[x.i] !== x.q.answer);
-    const weak = [...new Set(wrong.map((x) => x.q.topic).filter(Boolean))];
-    return `<div class="card" style="text-align:center"><div class="st-ring" style="--p:${p};margin:0 auto 10px"><span>${p}%</span></div><div style="font-weight:700">${quiz.score}/${n} sahi</div>
-      <div class="person-meta">${p >= 75 ? "Zabardast! 🔥" : p >= 50 ? "Achha hai, galtiyan sudharo 💪" : "Koi baat nahi, galtiyon se hi seekhte hain. Revision karo 📚"}</div>
-      ${weak.length ? `<div class="person-meta" style="margin-top:8px">Kamzor topics: <b>${weak.map(esc).join(", ")}</b></div>` : ""}
-      ${wrong.length ? '<div class="person-meta">Galat sawal Question Bank me save ho gaye.</div>' : ""}</div>
-    ${wrong.map(({ q, i }) => `<div class="card"><div style="font-weight:600;font-size:.9rem;line-height:1.45">${esc(q.q)}</div><div class="person-meta" style="margin-top:6px">Aapka: <b>${quiz.ans[i] == null ? "—" : "ABCD"[quiz.ans[i]] + ". " + esc(q.options[quiz.ans[i]])}</b></div><div class="person-meta">Sahi: <b style="color:var(--green)">${"ABCD"[q.answer]}. ${esc(q.options[q.answer])}</b></div>${q.explanation ? `<div class="person-meta" style="margin-top:4px">${esc(q.explanation)}</div>` : ""}</div>`).join("")}
-    <button class="btn btn-primary" data-act="qDone">Practice par wapas</button>`;
-  }
-  const aiErr = (e) => {
-    const c = e && e.code, m = String((e && e.message) || "");
-    console.warn("AI error:", c, m);
-    if (m.includes("MOCK_NOT_YET")) return `AI mock test ${m.split(":")[1] || ""} din baad milega (har 7 din me ek).`;
-    if (m.includes("NO_GOAL")) return "Pehle Goals me apna goal set karo.";
-    if (c === "functions/resource-exhausted") return m.includes("GLOBAL") ? "Aaj AI ki sabki limit poori ho gayi. Kal phir try karo." : "Aaj ki aapki AI limit khatam (roz 3). Kal phir try karo.";
-    if (m.includes("AI_KEY_INVALID")) return "AI ki key galat ya missing hai. Vikka Team ko batao.";
-    if (m.includes("AI_NO_CREDIT")) return "AI ka credit khatam hai. Vikka Team ko batao.";
-    if (c === "functions/not-found") return "AI function deploy nahi hui. Vikka Team ko batao.";
-    if (c === "functions/unauthenticated") return "Dobara login karo.";
-    if (c === "functions/deadline-exceeded") return "AI ne bahut der laga di. Dobara try karo.";
-    return "AI abhi busy hai, thodi der baad try karo. (" + String(c || "error").replace("functions/", "") + ")";
-  };
-  async function gen(payload, kind, title, meta) {
-    if (aiBusy) return; aiBusy = true; render();
-    try {
-      quiz = { kind, title, qs: (await askAI(payload)).questions, ans: [], i: 0, done: false, meta };
-      if (kind === "mock") loadAiMock();
-    } catch (e) { showToast(aiErr(e)); }
-    aiBusy = false; render();
-  }
-  async function startMock() {
-    if (!mockInfo().due) return showToast(`AI mock test ${mockInfo().left} din baad milega (har 7 din me ek).`);
-    const g = S.study_goals.find((x) => x.id === v("pcGoal")); if (!g) return;
-    let tp = S.study_topics.filter((t) => t.goalId === g.id && t.status !== "todo");
-    if (tp.length < 3) tp = S.study_topics.filter((t) => t.goalId === g.id);
-    if (!tp.length) return showToast("Pehle goal me topics jodo.");
-    await gen({ mode: "mock", exam: g.exam, topics: tp.slice(0, 40).map((t) => `${t.subject}: ${t.name}`), count: 15 }, "mock", `Mock Test · ${g.title}`, { goalId: g.id });
-  }
-  async function startPYQ() {
-    const g = S.study_goals.find((x) => x.id === v("pcGoal")) || primary(), year = Number(v("pcYear")), sub = v("pcSub");
-    await gen({ mode: "pyq", exam: g.exam, year, subject: sub === "Mixed" ? "" : sub, count: 10 }, "pyq", `${g.exam} ${year} Style · ${sub}`, { goalId: g.id, year, subject: sub });
-  }
-  async function submitQuiz(force) {
-    if (!quiz || quiz.done) return;
-    const un = quiz.qs.filter((_, i) => quiz.ans[i] == null).length;
-    if (!force && un && !confirm(`${un} sawal chhoote hain. Submit karein?`)) return;
-    const wrong = quiz.qs.filter((q, i) => quiz.ans[i] !== q.answer), sc = quiz.qs.length - wrong.length, b = writeBatch(db), today = ds();
-    wrong.forEach((q) => b.set(doc(col("study_qbank")), { q: q.q, options: q.options, answerText: `${"ABCD"[q.answer]}. ${q.options[q.answer]}`, explanation: q.explanation || "", subject: q.topic || quiz.meta.subject || "General", year: quiz.meta.year || null, wrong: true, ts: Date.now(), createdAt: serverTimestamp() }));
-    const topics = statsOf(quiz.qs, quiz.ans);
-    b.set(doc(col("study_tests")), { name: quiz.title, score: sc, total: quiz.qs.length, date: today, topics, createdAt: serverTimestamp() });
-    if (quiz.kind === "team") {
-      b.set(doc(db, "teamMocks", quiz.meta.mockId, "results", uid), { uid, name: user.displayName || "", score: sc, total: quiz.qs.length, topics, createdAt: serverTimestamp() });
-      b.set(doc(db, "users", uid, "study_joins", quiz.meta.mockId), { submitted: true, score: sc, total: quiz.qs.length }, { merge: true });
-    }
-    if (quiz.kind === "mock") b.set(doc(col("study_mocks")), { goalId: quiz.meta.goalId, score: sc, total: quiz.qs.length, date: today, createdAt: serverTimestamp() });
-    await b.commit(); clearInterval(qTimer); quiz.done = true; quiz.score = sc; render();
-  }
-  function qbForm() {
-    const o = openSheet(`<div class="sheet-title">📒 Apna Sawal (PYQ)</div>
-      <div class="field"><label>Saal (optional)</label><input type="number" id="qbYear" placeholder="2023"></div>
-      <div class="field"><label>Subject</label><select id="qbSub">${opts(subjects())}</select></div>
-      <div class="field"><label>Question</label><textarea id="qbQ" rows="4"></textarea></div>
-      <div class="field"><label>Answer / Explanation</label><textarea id="qbA" rows="3"></textarea></div>
-      <button class="btn btn-primary" id="qbSave">Save</button>`);
-    o.querySelector("#qbSave").onclick = busy(async () => {
-      if (!v("qbQ") || !v("qbA")) return showToast("Question aur answer dono likho.");
-      await add("study_qbank", { q: v("qbQ"), answerText: v("qbA"), subject: v("qbSub"), year: Number(v("qbYear")) || null, wrong: false, ts: Date.now() });
-      closeSheet(); showToast("Question Bank me save ho gaya");
-    });
-  }
-
   // ---------- 🎁 team gifts (Weekly Champion → claim; gift decided by the team) ----------
   function giftBanner() {
     const n = weekStats().list.filter((w) => !claims.some((c) => c.week === w.k)).length;
@@ -501,104 +325,7 @@ export function mountStudy(root, user) {
     ${ws.map((w) => { const c = claims.find((x) => x.week === w.k); return `<div class="person-row"><div><div class="person-name">Hafta ${w.k}</div><div class="person-meta">${w.d}/${w.n} tasks complete</div></div>${c ? `<span class="pill ${c.status === "sent" ? "pill-green" : "pill-orange"}">${c.giftNote ? esc(c.giftNote) : c.status === "sent" ? "Gift bhej diya ✅" : "Request bheji ⏳"}</span>` : `<button class="btn btn-primary" style="width:auto;padding:8px 14px" data-act="giftClaim" data-v="${w.k}">🎁 Claim</button>`}</div>`; }).join("") || '<div class="person-meta">Ek hafte me 5+ tasks plan karke 80% complete karo — gift unlock ho jayega.</div>'}</div>`;
   }
 
-  // ---------- 📘 Syllabus (course / coaching ka syllabus; upload "Mera Course" tab se hota hai) ----------
-  function syllabusCard() {
-    const sy = S.study_docs.filter((d) => d.kind === "Syllabus").sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    return `<div class="row section-title"><span>📘 Mera Syllabus (${sy.length})</span></div>
-    <div class="card"><button class="btn btn-primary" data-act="syllabusAdd">⬆️ Syllabus upload</button>
-      <div class="person-meta" style="margin:8px 0 6px">Apni coaching / course ka syllabus (PDF ya photo) yahan rakho. Sirf aap dekh sakte ho.</div>
-      ${sy.map(docRow).join("") || '<div class="person-meta">Abhi syllabus upload nahi kiya.</div>'}</div>`;
-  }
-
-  // ---------- 🏆 team mock tests (created by the team, students Join + attempt) ----------
-  const fmtDT = (ms) => new Date(ms).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
-  const mockState = (m) => { const n = Date.now(); return n < m.opensAt ? "soon" : n <= m.closesAt ? "live" : "closed"; };
-  const myJoin = (id) => S.study_joins.find((j) => j.id === id);
-  const mockVisible = (m) => m.exam === "All" || !S.study_goals.length || S.study_goals.some((g) => g.exam === m.exam);
-  let qTimer = null;
-  function announceNew() {
-    let seen = []; try { seen = JSON.parse(localStorage.getItem("stSeenMocks") || "[]"); } catch (e) { /* ignore */ }
-    const fresh = teamMocks.filter((m) => mockVisible(m) && mockState(m) !== "closed" && !seen.includes(m.id));
-    if (!fresh.length) return;
-    try { localStorage.setItem("stSeenMocks", JSON.stringify([...seen, ...fresh.map((m) => m.id)].slice(-50))); } catch (e) { /* ignore */ }
-    notify(`🏆 Naya ${TEAM} Mock Test!`, fresh[0].title);
-  }
-  function startQTimer() {
-    clearInterval(qTimer);
-    qTimer = setInterval(() => {
-      if (!quiz || quiz.done || !quiz.endAt) { clearInterval(qTimer); return; }
-      const l = Math.max(0, Math.ceil((quiz.endAt - Date.now()) / 1000)), el = document.getElementById("qLeft");
-      if (el) el.textContent = `${pad(Math.floor(l / 60))}:${pad(l % 60)}`;
-      if (l === 0) { clearInterval(qTimer); showToast("⏰ Time khatam! Test submit ho raha hai."); submitQuiz(true).catch(() => showToast("Submit nahi ho paya. Net check karo.")); }
-    }, 1000);
-  }
-  function teamMockCard(m) {
-    const st = mockState(m), j = myJoin(m.id);
-    const pill = st === "live" ? '<span class="pill pill-green">LIVE</span>' : st === "soon" ? '<span class="pill pill-orange">Jaldi</span>' : '<span class="pill pill-gray">Band</span>';
-    const act = j && j.submitted ? `<div class="person-meta">✅ Aapka score: <b>${j.score}/${j.total}</b></div>`
-      : st === "closed" ? '<div class="person-meta">Ye mock band ho gaya.</div>'
-      : !j ? `<button class="btn btn-primary" data-act="joinMock" data-id="${m.id}">🙋 Join Karo</button>`
-      : st === "live" ? `<button class="btn btn-primary" data-act="startTeamMock" data-id="${m.id}">▶ Test Shuru Karo (${m.durationMin} min)</button>`
-      : `<div class="person-meta">✅ Join ho gaye. ${fmtDT(m.opensAt)} par test khulega.</div>`;
-    return `<div class="card"><div class="row"><div><div style="font-weight:700">🏆 ${esc(m.title)}</div><div class="person-meta">${esc(m.exam)} · ${m.durationMin} min · ${fmtDT(m.opensAt)} – ${fmtDT(m.closesAt)}</div></div>${pill}</div>
-      <div class="person-meta" style="margin:10px 0">👥 <b>${m.joinCount || 0}</b> students ne join kiya${m.submitCount ? ` · ${m.submitCount} ne test diya` : ""}</div>${act}</div>`;
-  }
-  const teamBanner = () => { const m = teamMocks.find((x) => mockVisible(x) && mockState(x) !== "closed" && !(myJoin(x.id) || {}).submitted); return m ? `<div class="st-alert green">🏆 ${TEAM} Mock: ${esc(m.title)} — 👥 ${m.joinCount || 0} students ne join kiya. Practice tab me ${myJoin(m.id) ? "test do" : "Join karo"}.</div>` : ""; };
-  function teamTools() {
-    if (!isTeam) return "";
-    return `<div class="card"><div class="row"><b>🛠️ ${TEAM} Team Tools</b><button class="btn-text" data-act="teamNew">➕ Naya Mock</button></div>${teamMocks.map((m) => {
-      const wk = Object.values(m.agg || {}).filter((x) => x.n >= 5 && x.c / x.n < 0.5).sort((a, b) => a.c / a.n - b.c / b.n).slice(0, 4).map((x) => `${esc(x.t)} (${Math.round(100 * x.c / x.n)}%)`).join(", ");
-      return `<div class="st-note"><div class="row"><div style="font-weight:600">${esc(m.title)}</div><button class="st-x" data-act="teamDel" data-id="${m.id}">✕</button></div><div class="person-meta">👥 ${m.joinCount || 0} join · ${m.submitCount || 0} ne diya · ${mockState(m)}</div>${wk ? `<div class="person-meta">Kamzor topics: ${wk}</div>` : ""}</div>`;
-    }).join("") || '<div class="person-meta" style="margin-top:8px">Abhi koi mock nahi.</div>'}</div>`;
-  }
-  function cohortCard() {
-    const c = cohortWeak().sort((a, b) => a.acc - b.acc).slice(0, 5); if (!c.length) return "";
-    return `<div class="card"><div style="font-weight:700">👥 Sab students ke kamzor topics</div>${c.map((x) => `<div class="person-row"><div class="person-name">${esc(x.t)}</div><span class="pill pill-red">${x.acc}% sahi</span></div>`).join("")}<div class="person-meta" style="margin-top:6px">${TEAM} mocks ke result se. Progress tab me inka plan milega.</div></div>`;
-  }
-  function teamHead() {
-    const vis = teamMocks.filter((m) => mockVisible(m) && (mockState(m) !== "closed" || (myJoin(m.id) || {}).submitted)).slice(0, 5);
-    return teamTools() + `<div class="row section-title" style="margin-top:0"><span>🏆 ${TEAM} Team Mock Tests</span></div>` + (vis.map(teamMockCard).join("") || `<div class="card"><div class="person-meta">Abhi koi ${TEAM} mock live nahi hai. Naya aate hi yahan dikhega aur notification milega.</div></div>`) + cohortCard();
-  }
-  async function startTeamMock(id) {
-    const m = teamMocks.find((x) => x.id === id), j = myJoin(id);
-    if (!m || !j || j.submitted) return;
-    if (mockState(m) !== "live") return showToast("Test abhi khula nahi hai ya band ho gaya.");
-    const snap = await getDoc(doc(db, "teamMocks", id, "paper", "main"));
-    if (!snap.exists()) return showToast("Paper abhi nahi mila.");
-    quiz = { kind: "team", title: m.title, qs: snap.data().questions || [], ans: [], i: 0, done: false, meta: { mockId: id }, endAt: Math.min(Date.now() + m.durationMin * 60000, m.closesAt) };
-    startQTimer(); render();
-  }
-  function parseQs(txt) {
-    return txt.split(/\n\s*\n/).map((b) => {
-      const g = (k) => ((b.match(new RegExp("^" + k + "\\s*[:)]\\s*(.+)$", "im")) || [])[1] || "").trim();
-      const op = ["A", "B", "C", "D"].map((l) => ((b.match(new RegExp("^" + l + "\\s*[).:]\\s*(.+)$", "im")) || [])[1] || "").trim());
-      return { q: g("Q"), options: op, answer: "ABCD".indexOf(g("Ans").toUpperCase()[0] || "?"), explanation: g("Exp"), topic: g("Topic") || "General" };
-    }).filter((x) => x.q && x.options.every(Boolean) && x.answer >= 0);
-  }
-  function teamForm() {
-    const dtv = (ms) => { const d = new Date(ms); return `${ds(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-    const o = openSheet(`<div class="sheet-title">🏆 Naya ${TEAM} Mock</div>
-      <div class="field"><label>Title</label><input id="tmT"></div>
-      <div class="field"><label>Exam</label><select id="tmE"><option>All</option>${opts(Object.keys(EXAMS))}</select></div>
-      <div class="field"><label>Time (minute)</label><input type="number" id="tmD" value="60"></div>
-      <div class="field"><label>Khulne ka time</label><input type="datetime-local" id="tmO" value="${dtv(Date.now())}"></div>
-      <div class="field"><label>Band hone ka time</label><input type="datetime-local" id="tmC" value="${dtv(Date.now() + 3 * 864e5)}"></div>
-      <div class="field"><label>Sawal — har sawal ke beech ek khali line</label><textarea id="tmQ" rows="10" placeholder="Q: Sawal likho\nA) option\nB) option\nC) option\nD) option\nAns: B\nExp: chhota explanation\nTopic: Polity: Parliament"></textarea></div>
-      <button class="btn btn-primary" id="tmSave">Publish Mock</button>`);
-    o.querySelector("#tmSave").onclick = busy(async () => {
-      const qs = parseQs(document.getElementById("tmQ").value);
-      if (qs.length < 5) return showToast(`${qs.length} sawal padhe gaye. Format check karo (kam se kam 5).`);
-      const op = new Date(v("tmO")).getTime(), cl = new Date(v("tmC")).getTime();
-      if (!(cl > op)) return showToast("Band hone ka time khulne ke baad ka rakho.");
-      const ref = doc(collection(db, "teamMocks")), b = writeBatch(db);
-      b.set(ref, { title: v("tmT") || `${TEAM} Mock`, exam: v("tmE"), durationMin: Number(v("tmD")) || 60, opensAt: op, closesAt: cl, questionCount: qs.length, joinCount: 0, submitCount: 0, agg: {}, createdBy: uid, createdAt: serverTimestamp() });
-      b.set(doc(db, "teamMocks", ref.id, "paper", "main"), { questions: qs });
-      await b.commit(); closeSheet(); showToast(`✅ ${qs.length} sawal ka mock publish ho gaya`);
-    });
-  }
-
   // ---------- 🧭 weak topics → personal study plan ----------
-  const statsOf = (qs, ans) => { const m = {}; qs.forEach((q, i) => { const t = q.topic || "General"; (m[t] = m[t] || { t, c: 0, n: 0 }).n++; if (ans[i] === q.answer) m[t].c++; }); return Object.values(m); };
   function personalWeak() {
     const m = {}; S.study_tests.forEach((t) => (t.topics || []).forEach((x) => { const o = (m[x.t] = m[x.t] || { c: 0, n: 0 }); o.c += x.c; o.n += x.n; }));
     return Object.entries(m).filter(([, o]) => o.n >= 2 && o.c / o.n < 0.6).map(([t, o]) => ({ t, acc: Math.round(100 * o.c / o.n) }));
@@ -626,8 +353,133 @@ export function mountStudy(root, user) {
     const w = weakPlanTopics();
     return `<div class="card"><div style="font-weight:700">🧭 Meri Padhai Ka Plan</div>` + (w.length
       ? `<div class="person-meta" style="margin:6px 0 10px">Ye topics kamzor mile — pehle inpar kaam karo:</div>` + w.map((x) => `<div class="person-row"><div><div class="person-name">${esc(x.t)}</div><div class="person-meta">${x.me != null ? `Aapka accuracy ${x.me}%` : ""}${x.me != null && x.all != null ? " · " : ""}${x.all != null ? `Sab students ka ${x.all}%` : ""}</div></div><span class="pill pill-red">Weak</span></div>`).join("") + `<div class="person-meta" style="margin:10px 0">7 din ka plan: roz subah 7 baje revision (45 min) + shaam 6 baje practice (30 min), aakhri din revision.</div><button class="btn btn-primary" data-act="planApply">📌 Plan Tasks me jodo</button>`
-      : '<div class="person-meta" style="margin:6px 0">Mock / practice tests do. Jaise hi kamzor topics milenge, yahan unka plan banega. Sab students ke kamzor topics bhi isme judte hain.</div>') + `</div>`;
+      : '<div class="person-meta" style="margin:6px 0">Mock test ka score Progress me jodo. Jaise hi kamzor topics milenge, yahan unka plan banega. Sab students ke kamzor topics bhi isme judte hain.</div>') + `</div>`;
   }
+
+  // ---------- ⌨️ Typing Speed Test (English + हिन्दी) ----------
+  // Result sirf is device par (localStorage) save hota hai — Firestore / rules me koi badlav nahi.
+  const TYPE_TEXT = {
+    en: [
+      "Typing is a skill that improves with regular practice. Sit straight, keep your eyes on the screen and let your fingers rest lightly on the keys. Speed will come naturally once you stop making mistakes.",
+      "A small shop in every village can become a centre of service. People come to apply for documents, pay bills and collect information. Honest and quick work earns trust, and trust brings more customers every day.",
+      "Education opens many doors in life. A student who studies with a plan, revises every week and takes mock tests regularly is always better prepared for the final examination than one who studies in a hurry.",
+      "The government has started many online services so that citizens can finish their work without standing in long queues. A person can now apply for a certificate, check a result or make a payment from home.",
+      "Good health is the greatest wealth. Walk every morning, drink enough water, eat simple food and sleep on time. A healthy body keeps the mind calm and helps us work with more energy and focus.",
+      "Time once lost never returns. Successful people make a daily list, finish the important tasks first and avoid wasting hours on useless things. Small steps taken every day lead to big results over many months.",
+      "Trees give us fresh air, shade, fruit and wood. When we plant more trees and protect the forests, we keep our rivers clean and our weather balanced for the children who will live here after us.",
+      "Farmers work hard in the heat and the cold to grow grain, fruit and vegetables for the whole country. Fair prices, good seeds and timely help from the government can make their lives easier and happier.",
+      "Computers and mobile phones have changed the way we learn and work. We can read books, send money and talk to friends far away within seconds, but we must use these tools wisely and safely.",
+      "Honesty is the best policy. A person who speaks the truth and keeps his promises is respected by everyone. Trust takes years to build but only a moment to break, so guard it carefully."
+    ],
+    hi: [
+      "भारत एक विशाल देश है जहाँ अनेक भाषाएँ बोली जाती हैं और अलग-अलग धर्मों के लोग मिलजुलकर रहते हैं। यही विविधता हमारे देश की सबसे बड़ी ताकत है। हर राज्य की अपनी संस्कृति, खानपान और पहनावा है, फिर भी सब लोग स्वयं को भारतीय कहने पर गर्व महसूस करते हैं।",
+      "शिक्षा मनुष्य के जीवन को नई दिशा देती है। जो विद्यार्थी नियमित रूप से अध्ययन करता है और अपने समय का सही उपयोग करता है, वह अपने लक्ष्य तक अवश्य पहुँचता है। परिश्रम का फल देर से मिल सकता है, परंतु वह हमेशा मीठा होता है।",
+      "स्वस्थ रहने के लिए प्रतिदिन सुबह जल्दी उठकर टहलना चाहिए। संतुलित भोजन, पर्याप्त नींद और थोड़ा व्यायाम शरीर को निरोगी रखते हैं। जब शरीर स्वस्थ होता है तो मन भी प्रसन्न रहता है और हम हर काम पूरे उत्साह के साथ कर पाते हैं।",
+      "गाँवों में आज भी खेती लोगों की आय का मुख्य साधन है। किसान दिन-रात मेहनत करके अनाज, फल और सब्जियाँ उगाता है, जिससे पूरे देश का पेट भरता है। सरकार समय-समय पर किसानों की सहायता के लिए नई योजनाएँ चलाती रहती है।",
+      "आज के समय में कंप्यूटर और मोबाइल हमारे जीवन का अभिन्न अंग बन गए हैं। इनकी सहायता से हम घर बैठे फॉर्म भर सकते हैं, पैसे भेज सकते हैं और दुनिया भर की जानकारी पा सकते हैं। फिर भी इनका उपयोग सोच-समझकर करना चाहिए।",
+      "समय बहुत मूल्यवान होता है। जो बीत गया वह कभी लौटकर नहीं आता, इसलिए हर पल का सदुपयोग करना चाहिए। सफल लोग अपने काम को कल पर नहीं टालते, बल्कि आज ही शुरू कर देते हैं और धीरे-धीरे अपनी मंजिल तक पहुँच जाते हैं।",
+      "वृक्ष हमारे सच्चे मित्र हैं। वे हमें शुद्ध हवा, छाया, फल और लकड़ी देते हैं। यदि हम अधिक से अधिक पेड़ लगाएँगे तो पर्यावरण स्वच्छ रहेगा और आने वाली पीढ़ियों को भी एक सुंदर तथा हरी-भरी धरती मिलेगी।",
+      "सरकारी नौकरी की तैयारी करने वाले युवाओं के लिए टाइपिंग एक आवश्यक कौशल है। नियमित अभ्यास से गति और शुद्धता दोनों बढ़ती हैं। शुरुआत में धीरे टाइप करें, गलतियाँ कम करें और फिर धीरे-धीरे अपनी गति बढ़ाते जाएँ।"
+    ]
+  };
+  const TYP_DURS = [60, 120, 300];
+  const typ = { lang: "en", dur: 60, words: [], res: [], running: false, done: false, startAt: 0, timer: null, result: null };
+  const typLoad = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") || d; } catch (e) { return d; } };
+  const typStore = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } };
+  const typBest = () => typLoad("stTypingBest", {});
+  const typBestText = () => { const b = typBest(); return [b.en ? `EN ${b.en}` : "", b.hi ? `हि ${b.hi}` : ""].filter(Boolean).join(" · ") || "—"; };
+  const fmtClock = (s) => `${Math.floor(s / 60)}:${pad(s % 60)}`;
+
+  function typSetup() {
+    clearInterval(typ.timer);
+    const pool = TYPE_TEXT[typ.lang].slice().sort(() => Math.random() - 0.5), need = (typ.dur / 60) * 90;
+    let ws = [];
+    for (let k = 0; ws.length < need; k++) ws = ws.concat(pool[k % pool.length].split(/\s+/));
+    Object.assign(typ, { words: ws, res: [], running: false, done: false, startAt: 0, timer: null, result: null });
+  }
+  const typLeave = () => { if (typ.running || typ.done) typSetup(); };
+
+  function vTyping() {
+    if (typ.done && typ.result) return typResult();
+    const hi = typ.lang === "hi", b = typBest();
+    const spans = typ.words.map((w, i) => `<span class="tp-w${i === 0 ? " cur" : ""}">${esc(w)}</span>`).join(" ");
+    return `<div class="card"><div style="font-weight:800;font-size:1.05rem">⌨️ Typing Speed Test</div>
+      <div class="person-meta" style="margin:5px 0 12px">Neeche likha text dekh kar type karo. Pehla akshar dabate hi timer shuru hoga. Har word ke baad Space dabao.</div>
+      <div class="field"><label>Bhasha</label><div class="chip-group">
+        <div class="chip ${hi ? "" : "active"}" data-act="typLang" data-v="en">English</div>
+        <div class="chip ${hi ? "active" : ""}" data-act="typLang" data-v="hi">हिन्दी</div></div></div>
+      <div class="field"><label>Time</label><div class="chip-group">${TYP_DURS.map((d) => `<div class="chip ${typ.dur === d ? "active" : ""}" data-act="typDur" data-v="${d}">${d / 60} min</div>`).join("")}</div></div>
+      <div class="person-meta">🏅 Best (Net WPM): English ${b.en || "—"} · हिन्दी ${b.hi || "—"}</div></div>
+    <div class="card">
+      <div class="tp-stats"><div><small>Time</small><b id="tpTime">${fmtClock(typ.dur)}</b></div><div><small>Net WPM</small><b id="tpWpm">0</b></div><div><small>Accuracy</small><b id="tpAcc">100%</b></div></div>
+      <div class="tp-box ${hi ? "tp-hi" : ""}" id="tpBox" data-act="typFocus" lang="${hi ? "hi" : "en"}">${spans}</div>
+      <input id="tpIn" class="tp-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="${hi ? "hi" : "en"}" placeholder="${hi ? "यहाँ टाइप करो…" : "Type here…"}">
+      <div class="st-btns"><button class="btn btn-outline" data-act="typNew">🔄 Naya Text</button></div>
+      ${hi ? '<div class="person-meta" style="margin-top:10px">Hindi type karne ke liye phone ya computer ka Hindi (Devanagari) keyboard on karo.</div>' : ""}</div>`;
+  }
+  function typBind() { const i = document.getElementById("tpIn"); if (i && !typ.done) setTimeout(() => i.focus({ preventScroll: true }), 0); }
+
+  // Net WPM = sahi words ke characters (space samet) / 5 / minutes. Gross = sab typed characters.
+  function typStats(endMs, minMs = 1000) {
+    const len = (s) => [...s].length;
+    let typed = 0, good = 0, ok = 0;
+    typ.res.forEach((r) => { typed += len(r.w) + 1; if (r.ok) { good += len(r.w) + 1; ok++; } });
+    const mins = Math.max(endMs - typ.startAt, minMs) / 60000;
+    return { gross: Math.round(typed / 5 / mins), net: Math.round(good / 5 / mins), acc: typ.res.length ? Math.round(100 * ok / typ.res.length) : 100, ok, bad: typ.res.length - ok, words: typ.res.length };
+  }
+  function typStart() {
+    typ.running = true; typ.startAt = Date.now();
+    clearInterval(typ.timer); typ.timer = setInterval(typTick, 250);
+  }
+  function typTick() {
+    if (!typ.running) return;
+    const left = Math.max(0, Math.ceil((typ.startAt + typ.dur * 1000 - Date.now()) / 1000)), st = typStats(Date.now(), 3000);
+    const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
+    set("tpTime", fmtClock(left)); set("tpWpm", String(st.net)); set("tpAcc", st.acc + "%");
+    if (left === 0) typFinish();
+  }
+  function typPaint(partial) {
+    const cur = document.querySelectorAll("#tpBox .tp-w")[typ.res.length], w = typ.words[typ.res.length];
+    if (cur && w != null) cur.classList.toggle("warn", !!partial && !w.startsWith(partial));
+  }
+  function typCommit(w) {
+    const i = typ.res.length, exp = typ.words[i]; if (exp == null) return;
+    const ok = w === exp; typ.res.push({ w, exp, ok });
+    const sp = document.querySelectorAll("#tpBox .tp-w");
+    if (sp[i]) sp[i].className = "tp-w " + (ok ? "ok" : "bad");
+    const nx = sp[i + 1], bx = document.getElementById("tpBox");
+    if (nx) { nx.className = "tp-w cur"; if (bx) bx.scrollTop = Math.max(0, nx.offsetTop - 44); }
+    if (typ.res.length >= typ.words.length) typFinish();
+  }
+  function typOnInput(inp) {
+    if (typ.done) return;
+    const val = inp.value.normalize("NFC");
+    if (!typ.running) { if (!val.trim()) { inp.value = ""; return; } typStart(); }
+    const parts = val.split(/\s+/), rest = parts.pop();
+    if (parts.length) { parts.filter(Boolean).forEach(typCommit); if (typ.done) return; inp.value = rest; }
+    typPaint(rest);
+  }
+  function typFinish() {
+    if (!typ.running) return;
+    clearInterval(typ.timer); typ.running = false;
+    const end = Math.min(Date.now(), typ.startAt + typ.dur * 1000), st = typStats(end), b = typBest();
+    const r = { ...st, lang: typ.lang, dur: typ.dur, ts: Date.now(), wrong: typ.res.filter((x) => !x.ok).slice(0, 12), newBest: false };
+    if (st.words >= 5 && st.net > (b[typ.lang] || 0)) { r.newBest = true; b[typ.lang] = st.net; typStore("stTypingBest", b); }
+    if (st.words > 0) typStore("stTypingHist", [{ lang: r.lang, dur: r.dur, net: r.net, acc: r.acc, ts: r.ts }, ...typLoad("stTypingHist", [])].slice(0, 10));
+    typ.result = r; typ.done = true; render();
+  }
+  function typResult() {
+    const r = typ.result, hi = r.lang === "hi", h = typLoad("stTypingHist", []).slice(0, 5);
+    return `<div class="card" style="text-align:center"><div class="person-meta">${hi ? "हिन्दी" : "English"} · ${r.dur / 60} min</div>
+      <div class="st-timer" style="margin:6px 0 2px">${r.net}</div><div class="person-meta">Net WPM (sahi words ke hisaab se)</div>
+      ${r.newBest ? '<div class="pill pill-green" style="margin-top:8px">🏅 Naya Best!</div>' : ""}</div>
+    <div class="stat-grid"><div class="stat-card"><div class="label">Gross WPM</div><div class="value">${r.gross}</div></div><div class="stat-card"><div class="label">Accuracy</div><div class="value">${r.acc}%</div></div>
+      <div class="stat-card"><div class="label">Sahi words</div><div class="value">${r.ok}</div></div><div class="stat-card"><div class="label">Galat words</div><div class="value">${r.bad}</div></div></div>
+    ${r.wrong.length ? `<div class="card"><div style="font-weight:700;margin-bottom:6px">Galat words (sahi → aapne likha)</div>${r.wrong.map((x) => `<div class="person-row"><div class="person-name">${esc(x.exp)}</div><span class="pill pill-red">${esc(x.w)}</span></div>`).join("")}</div>` : ""}
+    <div class="st-btns" style="margin-bottom:14px"><button class="btn btn-primary" data-act="typNew">🔄 Dobara Try Karo</button></div>
+    ${h.length ? `<div class="section-title">Pichhle results (is device par)</div><div class="card">${h.map((x) => `<div class="person-row"><div><div class="person-name">${x.net} WPM · ${x.acc}%</div><div class="person-meta">${x.lang === "hi" ? "हिन्दी" : "English"} · ${x.dur / 60} min · ${new Date(x.ts).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</div></div></div>`).join("")}</div>` : ""}`;
+  }
+  typSetup();
 
   // ---------- forms ----------
   const opts = (a, sel) => a.map((x) => `<option ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");
@@ -710,9 +562,6 @@ export function mountStudy(root, user) {
     const id = el.dataset.id, a = el.dataset.act;
     const run = busy(async () => {
       if (a === "tab") { tab = el.dataset.v; render(); }
-      else if (a === "docUpload") await docUpload();
-      else if (a === "docOpen") { const d = S.study_docs.find((x) => x.id === id); if (d) { try { await openStudyDoc(d.path); } catch (e) { showToast("File khul nahi paayi."); } } }
-      else if (a === "docDel") { const d = S.study_docs.find((x) => x.id === id); if (d && confirm("Ye file delete karein?")) { try { await deleteStudyDoc(d.path); await del("study_docs", id); showToast("Delete ho gayi."); } catch (e) { showToast("Delete nahi ho paayi."); } } }
       else if (a === "taskAdd") taskForm();
       else if (a === "taskDone") { const t = S.study_tasks.find((x) => x.id === id); await upd("study_tasks", id, { done: !t.done });
         if (!t.done) { const w = weekStats().cur; showToast(w.n >= 5 && w.d / w.n < 0.8 && (w.d + 1) / w.n >= 0.8 && wk(t.date) === wk(ds()) ? `🏆 Weekly Champion! ⭐ badge + 🎁 ${TEAM} Team gift unlock — Progress tab me claim karo` : "Shabaash! 💪"); } }
@@ -730,16 +579,6 @@ export function mountStudy(root, user) {
         S.study_topics.filter((x) => x.goalId === id).forEach((t) => b.delete(doc(db, "users", uid, "study_topics", t.id)));
         b.delete(doc(db, "users", uid, "study_goals", id)); await b.commit(); closeSheet();
       }
-      else if (a === "joinMock") {
-        const m = teamMocks.find((x) => x.id === id); if (!m) return;
-        const b = writeBatch(db);
-        b.set(doc(db, "teamMocks", id, "joins", uid), { uid, name: user.displayName || "", joinedAt: serverTimestamp() });
-        b.set(doc(db, "users", uid, "study_joins", id), { joined: true, title: m.title, createdAt: serverTimestamp() });
-        await b.commit(); showToast("✅ Join ho gaye!");
-      }
-      else if (a === "startTeamMock") await startTeamMock(id);
-      else if (a === "teamNew") teamForm();
-      else if (a === "teamDel") { if (confirm("Ye mock delete karein?")) await deleteDoc(doc(db, "teamMocks", id)); }
       else if (a === "planApply") {
         const pl = buildPlan(); if (!pl.length) return;
         const b = writeBatch(db);
@@ -751,17 +590,10 @@ export function mountStudy(root, user) {
         await setDoc(doc(db, "giftClaims", `${uid}_${k}`), { uid, name: user.displayName || "", email: user.email || "", week: k, done: w.d, total: w.n, status: "pending", createdAt: serverTimestamp() });
         showToast(`🎁 Request ${TEAM} Team ko bhej di!`);
       }
-      else if (a === "syllabusAdd") { tab = "course"; render(); }
-      else if (a === "mockStart") await startMock();
-      else if (a === "pyqStart") await startPYQ();
-      else if (a === "qAns") { quiz.ans[quiz.i] = Number(el.dataset.v); render(); }
-      else if (a === "qNav") { quiz.i += Number(el.dataset.v); render(); }
-      else if (a === "qExit") { if (confirm("Test beech me chhodein?")) { quiz = null; render(); } }
-      else if (a === "qSubmit") await submitQuiz();
-      else if (a === "qDone") { quiz = null; render(); }
-      else if (a === "qbAdd") qbForm();
-      else if (a === "qbShow") { if (qbOpen.has(id)) qbOpen.delete(id); else qbOpen.add(id); render(); }
-      else if (a === "qbDel") await del("study_qbank", id);
+      else if (a === "typLang") { typ.lang = el.dataset.v === "hi" ? "hi" : "en"; typSetup(); render(); }
+      else if (a === "typDur") { typ.dur = TYP_DURS.includes(Number(el.dataset.v)) ? Number(el.dataset.v) : 60; typSetup(); render(); }
+      else if (a === "typNew") { typSetup(); render(); }
+      else if (a === "typFocus") { const i = document.getElementById("tpIn"); if (i) i.focus(); }
       else if (a === "noteAdd") noteForm();
       else if (a === "noteEdit") noteForm(S.study_notes.find((x) => x.id === id));
       else if (a === "testAdd") testForm();
@@ -771,36 +603,17 @@ export function mountStudy(root, user) {
         await setDoc(doc(db, "users", uid, "study_prefs", "main"), { morningTime: (document.getElementById("stMorn") || {}).value || prefs.morningTime || "06:30", reminders: true }, { merge: true });
         showToast(p === "granted" ? "Reminders ON ✅" : "Permission nahi mili. Browser settings me allow karo.");
       }
-      else if (a === "tmPreset") { if (!tm.running) { tm.total = tm.left = Number(el.dataset.v) * 60; render(); } }
-      else if (a === "tmStart") {
-        tm.subject = document.getElementById("fcSub")?.value || "General";
-        tm.running = true; tm.endAt = Date.now() + tm.left * 1000;
-        tm.id = setInterval(async () => {
-          tm.left = Math.max(0, Math.ceil((tm.endAt - Date.now()) / 1000)); tick();
-          if (tm.left === 0) { tmStop(); const m = Math.round(tm.total / 60); tm.left = tm.total; navigator.vibrate?.([300, 150, 300]); notify("🎉 Session complete!", "5 min ka break lo."); await tmLog(m); render(); }
-        }, 500);
-        render();
-      }
-      else if (a === "tmPause") { tm.left = Math.max(0, Math.ceil((tm.endAt - Date.now()) / 1000)); tmStop(); render(); }
-      else if (a === "tmSave") {
-        const el2 = Math.floor((tm.total - tm.left) / 60); tmStop(); tm.left = tm.total; await tmLog(el2); render();
-      }
     });
     run();
   }
   root.addEventListener("click", handle);
-  root.addEventListener("input", (e) => { if (e.target.id === "noteSearch") { noteQ = e.target.value; root.querySelector("#nList").innerHTML = notesList(); } });
+  root.addEventListener("paste", (e) => { if (e.target.id === "tpIn") e.preventDefault(); });
+  root.addEventListener("input", (e) => { if (e.target.id === "tpIn") { typOnInput(e.target); return; } if (e.target.id === "noteSearch") { noteQ = e.target.value; root.querySelector("#nList").innerHTML = notesList(); } });
   root.addEventListener("change", async (e) => {
-    if (e.target.id === "dcFile") {
-      pendingFile = e.target.files[0] || null;
-      const m = root.querySelector("#dcMsg"); if (m && pendingFile) m.textContent = `Chuni hui: ${pendingFile.name} (${fmtSize(pendingFile.size)})`;
-    }
     if (e.target.id === "stMorn") await setDoc(doc(db, "users", uid, "study_prefs", "main"), { morningTime: e.target.value, reminders: true }, { merge: true }).catch(() => {});
   });
   onSnapshot(query(collection(db, "giftClaims"), where("uid", "==", uid)), (snap) => { claims = snap.docs.map((d) => d.data()); queueRender(); }, () => {});
   onSnapshot(doc(db, "appConfig", "gifts"), (snap) => { giftCfg = snap.exists() ? snap.data() : {}; queueRender(); }, () => {});
-  onSnapshot(query(collection(db, "teamMocks"), orderBy("opensAt", "desc"), limit(10)), (snap) => { teamMocks = snap.docs.map((d) => ({ id: d.id, ...d.data() })); announceNew(); queueRender(); }, () => {});
-  loadAiMock();
-  onSnapshot(doc(db, "appConfig", "team"), (snap) => { isTeam = snap.exists() && (snap.data().adminUids || []).includes(uid); queueRender(); }, () => { isTeam = false; });
+  onSnapshot(query(collection(db, "teamMocks"), orderBy("opensAt", "desc"), limit(10)), (snap) => { teamMocks = snap.docs.map((d) => ({ id: d.id, ...d.data() })); queueRender(); }, () => {});
   render();
 }
