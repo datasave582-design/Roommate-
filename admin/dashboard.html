@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Room Admin — The Roommate</title>
 <link rel="manifest" href="../manifest.json">
-<meta name="theme-color" content="#0F2A47">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="theme-color" content="#17163A">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/study.css">
 </head>
 <body>
 <div id="loader" class="center-loader"><div class="dim-spinner"></div></div>
@@ -26,6 +29,7 @@
       <div class="field"><label>Description</label><textarea id="crDesc" rows="2"></textarea></div>
       <button type="submit" id="crBtn" class="btn btn-primary">Create Room</button>
     </form>
+    <button type="button" class="btn btn-outline" id="studyOnlyBtn" style="margin-top:12px;">📚 Sirf Studies use karo (bina room ke)</button>
   </div>
 </div>
 
@@ -34,23 +38,30 @@
   <div class="app-header">
     <div><div class="greet" id="greetText">Good Morning 👋</div><div class="room-name" id="roomNameText">—</div></div>
     <div style="display:flex;gap:10px;">
+      <span class="pts-chip hidden" id="ptsChip"></span>
+      <button class="icon-btn" id="chatBtn" title="Mukharji Nagar chat" onclick="location.href='../chat/index.html'">💬</button>
       <button class="icon-btn" id="notifBtn">🔔<span id="notifDot" class="badge-dot hidden"></span></button>
       <button class="icon-btn" id="logoutBtn">⏻</button>
     </div>
   </div>
 
   <div class="app-body">
+    <div class="mode-switch" role="tablist" aria-label="Section">
+      <button type="button" data-mode="room" class="active">🏠 Roommate</button>
+      <button type="button" data-mode="study">📚 Studies</button>
+    </div>
+    <div id="adSlot" class="ad-slot hidden"></div>
     <!-- ---- HOME ---- -->
     <section id="tab-home">
       <div class="row" style="margin-bottom:14px;">
         <div style="font-size:0.9rem;color:var(--text-dim);" id="monthLabelText"></div>
-        <select id="monthSelect" style="border:1.5px solid var(--border);border-radius:10px;padding:6px 10px;background:#fff;"></select>
+        <select id="monthSelect"></select>
       </div>
       <div class="stat-grid">
         <div class="stat-card"><div class="label">💰 Total Expenses</div><div class="value" id="statExpenses">₹0</div></div>
         <div class="stat-card"><div class="label">👥 Roommates</div><div class="value" id="statMembers">0</div></div>
-        <div class="stat-card"><div class="label">💳 Total Paid</div><div class="value" id="statPaid">₹0</div></div>
-        <div class="stat-card"><div class="label">⚠️ Pending</div><div class="value" id="statPending">₹0</div></div>
+        <div class="stat-card"><div class="label">💳 Settled (mila)</div><div class="value" id="statPaid">₹0</div></div>
+        <div class="stat-card"><div class="label">⚠️ Pending (dena baaki)</div><div class="value" id="statPending">₹0</div></div>
       </div>
       <div class="section-title">Who Owes What</div>
       <div id="whoOwesList" class="card"></div>
@@ -61,8 +72,8 @@
     <!-- ---- EXPENSES ---- -->
     <section id="tab-expenses" class="hidden">
       <div class="row" style="margin-bottom:12px;gap:8px;">
-        <select id="expMonthSelect" style="flex:1;border:1.5px solid var(--border);border-radius:10px;padding:8px 10px;background:#fff;"></select>
-        <select id="expSort" style="border:1.5px solid var(--border);border-radius:10px;padding:8px 10px;background:#fff;">
+        <select id="expMonthSelect" style="flex:1;"></select>
+        <select id="expSort">
           <option value="newest">Newest</option><option value="oldest">Oldest</option>
           <option value="highest">Highest</option><option value="lowest">Lowest</option>
         </select>
@@ -72,15 +83,24 @@
     </section>
 
     <!-- ---- ROOMMATES ---- -->
+    <section id="tab-study" class="hidden"></section>
+
     <section id="tab-roommates" class="hidden">
       <div class="row" style="margin-bottom:6px;"><h3>Room Code</h3></div>
       <div class="card row" style="margin-bottom:18px;">
         <div style="font-size:1.4rem;font-weight:700;letter-spacing:1px;" id="roomCodeText">—</div>
-        <button class="btn-text" id="copyCodeBtn">Copy</button>
+        <div style="display:flex;gap:4px;"><button class="btn-text" id="copyCodeBtn">Copy</button><button class="btn-text" id="shareCodeBtn">WhatsApp</button></div>
       </div>
+      <div class="person-meta" style="margin:-8px 0 18px;">Akele bhi use kar sakte ho. Roommate add karna ho to ye code bhejo — wo <b>Student Corner</b> me login karke code daalega, aap Accept karoge.</div>
       <div id="joinRequestsWrap"></div>
       <div class="section-title">Members</div>
       <div id="membersList" class="card"></div>
+
+      <!-- PG / Hostel / Makan Malik connect — visible only while the Vikka Team switch is ON -->
+      <div id="propertyWrap" class="hidden">
+        <div class="section-title">🏘️ PG / Hostel / Makan Malik</div>
+        <div id="propertyCard" class="card"></div>
+      </div>
     </section>
 
     <!-- ---- BALANCE / SETTLEMENTS ---- -->
@@ -113,7 +133,8 @@
       <div class="field"><label>Expense Title</label><input type="text" id="exTitle" required></div>
       <div class="field"><label>Amount (₹)</label><input type="number" id="exAmount" min="0.01" step="0.01" required></div>
       <div class="field"><label>Category</label><div class="chip-group" id="exCategoryChips"></div></div>
-      <div class="field"><label>Paid By</label><select id="exPaidBy" required></select></div>
+      <div class="field"><label>Kisne bhara (Paid By)</label><select id="exPaidBy" required></select>
+        <div style="font-size:0.76rem;color:var(--text-dim);margin-top:5px;">Jisne apni jeb se diya, use baaki sab se wapas lena hoga (credit milega).</div></div>
       <div class="field"><label>Date</label><input type="date" id="exDate" required></div>
       <div class="field"><label>Expense Type</label>
         <div class="chip-group">
@@ -147,7 +168,8 @@
   <div class="sheet">
     <div class="sheet-title">💳 Record Payment</div>
     <form id="paymentForm">
-      <div class="field"><label>Paid By</label><select id="payPaidBy" required></select></div>
+      <div class="field"><label>Kisne diya (Paid By)</label><select id="payPaidBy" required></select></div>
+      <div class="field"><label>Kisko diya (Paid To)</label><select id="payTo" required></select></div>
       <div class="field"><label>Amount (₹)</label><input type="number" id="payAmount" min="0.01" step="0.01" required></div>
       <div class="field"><label>Date</label><input type="date" id="payDate" required></div>
       <div class="field"><label>Payment Method</label>

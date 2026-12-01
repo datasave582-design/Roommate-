@@ -1,5 +1,9 @@
 import { auth, ROOT_PATH } from "../js/firebase-config.js";
 import { requireAuth, logoutUser } from "../js/auth.js";
+import { mountStudy } from "../js/study.js";
+import { initModeSwitch } from "../js/mode.js";
+import { mountAds } from "../js/ads.js";
+import { mountPoints } from "../js/points.js";
 import {
   formatMoney, rupeesToPaise, showToast, friendlyError, withLoading,
   escapeHtml, formatDate, monthKey, monthLabel, dateInputToDate, dateToInputValue
@@ -10,24 +14,32 @@ import {
   listenCategories, addCustomCategory,
   addExpense, updateExpense, archiveExpense, listenExpenses,
   addPayment, listenPayments,
-  computeBalances, suggestSettlements, recordSettlement, listenSettlements,
+  computeBalances, suggestSettlements, recordSettlement, listenSettlements, settlementsForMonth, totalDue,
   listenMyNotifications, markNotificationRead, markAllNotificationsRead, notifyRoom
 } from "../js/room-data.js";
+import { TYPE_LABEL, listenFeatures, listenRoomLink, connectRoomToProperty, disconnectRoom } from "../js/property-data.js";
+import { addNotification } from "../js/room-data.js";
 
 const $ = (id) => document.getElementById(id);
 let currentUser = null, roomId = null, roomData = null;
 let members = [], categories = [...DEFAULT_CATEGORIES], expenses = [], payments = [], settlements = [];
 let selectedMonth = monthKey();
+let hasRoom = false, roomChecked = false, modeCtl = null;
+let myProfile = null, features = { landlordEnabled: false }, propLink = null;
 
 requireAuth({
   expectedRole: "roomAdmin",
   onReady: async (user, profile) => {
-    currentUser = user;
+    currentUser = user; myProfile = profile;
+    mountStudy($("tab-study"), user);
+    mountPoints($("ptsChip"), user.uid);   // +10 points once per day
+    modeCtl = initModeSwitch(applyMode);
     $("loader").classList.add("hidden");
     try {
       const room = profile?.roomId ? await getRoomById(profile.roomId) : null;
+      roomChecked = true;
       if (!room) {
-        $("createRoomOverlay").classList.remove("hidden");
+        showNoRoomState();
       } else {
         bootRoom(room.id);
       }
@@ -62,7 +74,23 @@ $("createRoomForm").addEventListener("submit", async (e) => {
   })();
 });
 
+// No room yet: either the "create room" screen, or Studies-only (app opens with just the Study Hub).
+function showNoRoomState() {
+  const studyOnly = appMode === "study";
+  $("app").classList.toggle("hidden", !studyOnly);
+  $("createRoomOverlay").classList.toggle("hidden", studyOnly);
+  $("notifBtn").classList.toggle("hidden", studyOnly);
+  if (studyOnly) {
+    $("roomNameText").textContent = "Studies";
+    $("greetText").textContent = "Hello, " + (auth.currentUser?.displayName || "Student") + " 👋";
+  }
+}
+$("studyOnlyBtn").addEventListener("click", () => modeCtl && modeCtl.setMode("study"));
+
 function bootRoom(id) {
+  hasRoom = true;
+  $("notifBtn").classList.remove("hidden");
+  $("createRoomOverlay").classList.add("hidden");
   roomId = id;
   $("app").classList.remove("hidden");
   populateMonthSelects();
@@ -72,6 +100,7 @@ function bootRoom(id) {
     if (!room) return;
     $("roomNameText").textContent = room.name;
     $("roomCodeText").textContent = room.code;
+    recomputeAndRender();
     const h = new Date().getHours();
     $("greetText").textContent = (h < 12 ? "Good Morning" : h < 17 ? "Good Afternoon" : "Good Evening") + ", " + (auth.currentUser.displayName || "Admin") + " 👋";
   });
@@ -80,9 +109,50 @@ function bootRoom(id) {
   listenPendingRequests(roomId, (reqs) => renderJoinRequests(reqs));
   listenCategories(roomId, (custom) => { categories = [...DEFAULT_CATEGORIES, ...custom]; renderCategoryChips(); });
   listenMyNotifications(currentUser.uid, (list) => renderNotifications(list));
-  listenSettlements(roomId, (list) => { settlements = list; renderSettlementHistory(); });
+  listenSettlements(roomId, (list) => { settlements = list; renderSettlementHistory(); recomputeAndRender(); });
+
+  listenFeatures((f) => { features = f; renderProperty(); });
+  listenRoomLink(roomId, (l) => { propLink = l; renderProperty(); });
 
   subscribeMonth(selectedMonth);
+}
+
+// ================= PG / HOSTEL / MAKAN MALIK CONNECT =================
+function renderProperty() {
+  // Hidden completely while the Vikka Team switch is OFF — unless this room is already connected
+  // (then the admin can still see it and disconnect).
+  $("propertyWrap").classList.toggle("hidden", !features.landlordEnabled && !propLink);
+  if (propLink) {
+    $("propertyCard").innerHTML = `
+      <div class="row"><div style="min-width:0;"><div class="person-name">${escapeHtml(propLink.propertyName || "—")}</div>
+        <div class="person-meta">${escapeHtml(TYPE_LABEL[propLink.propertyType] || "")} · Code ${escapeHtml(propLink.code || "")}</div></div>
+        <span class="pill pill-green">Connected</span></div>
+      <button class="btn btn-outline" id="propDisconnect" style="margin-top:12px;">Disconnect karo</button>`;
+    $("propDisconnect").onclick = () => confirmAction("Disconnect karein?", "Aap jab chahe naya code daal ke dobara connect kar sakte ho.", async () => {
+      try { await disconnectRoom(roomId); showToast("Disconnect ho gaya."); } catch (err) { showToast(friendlyError(err)); }
+    });
+  } else if (features.landlordEnabled) {
+    $("propertyCard").innerHTML = `
+      <div class="field" style="margin-bottom:10px;"><label>PG / Hostel / Makan Malik ka code</label>
+        <input type="text" id="propCode" placeholder="e.g. PG-AB3K7" maxlength="12" style="text-transform:uppercase;"></div>
+      <button class="btn btn-primary" id="propConnect">Connect karo</button>
+      <div class="person-meta" style="margin-top:10px;">Code PG / hostel / makan malik ke paas hota hai. Unka PG app par nahi hai? Unhe app me <b>PG / Hostel / Makan Malik</b> se register karne ko bolo — Vikka Team unka code bana degi.</div>
+      <button class="btn-text" id="propInvite" style="margin-top:6px;">Invite WhatsApp</button>`;
+    $("propConnect").onclick = withLoading($("propConnect"), async () => {
+      try {
+        const p = await connectRoomToProperty({
+          roomId, adminUid: currentUser.uid, code: $("propCode").value, room: roomData,
+          adminName: currentUser.displayName || myProfile?.name, adminPhone: myProfile?.phone
+        });
+        showToast(`${p.name} se connect ho gaya.`);
+        addNotification(p.ownerUid, { title: "Naya room connect hua 🔗", message: `${roomData?.name || "Room"} (${currentUser.displayName || "Room Admin"}) aapse connect hua.`, type: "system", relatedId: roomId }).catch(() => {});
+      } catch (err) { showToast(friendlyError(err)); }
+    });
+    $("propInvite").onclick = () => {
+      const msg = `Apna PG / Hostel / Makaan "The Roommate" app par register karo: ${ROOT_PATH}\n"PG / Hostel / Makan Malik" chuno. Code milne ke baad mujhe bhejna, main connect kar lunga.`;
+      window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank", "noopener");
+    };
+  }
 }
 
 let unsubExp = null, unsubPay = null;
@@ -116,10 +186,11 @@ function populateMonthSelects() {
 function recomputeAndRender() {
   if (!members.length) return;
   const activeMembers = members.filter(m => m.status === "active");
-  const balances = computeBalances(activeMembers, expenses, payments);
+  const monthSettlements = settlementsForMonth(settlements, selectedMonth);
+  const balances = computeBalances(activeMembers, expenses, payments, monthSettlements, roomData?.adminUid);
   const totalExpenses = expenses.filter(e => !e.archived).reduce((s, e) => s + e.amountPaise, 0);
-  const totalPaid = payments.reduce((s, p) => s + p.amountPaise, 0);
-  const pending = Math.max(0, totalExpenses - totalPaid);
+  const totalPaid = payments.reduce((s, p) => s + p.amountPaise, 0) + monthSettlements.reduce((s, x) => s + x.amountPaise, 0);
+  const pending = totalDue(balances);
 
   $("statExpenses").textContent = formatMoney(totalExpenses);
   $("statMembers").textContent = activeMembers.length;
@@ -147,7 +218,7 @@ function personRowHtml(b) {
     : `<span class="pill pill-gray">✅ Settled</span>`;
   return `<div class="person-row">
     <div><div class="person-name">${escapeHtml(b.name)}</div>
-    <div class="person-meta">Share ${formatMoney(b.share)} · Paid ${formatMoney(b.paid)}</div></div>
+    <div class="person-meta">Share ${formatMoney(b.share)} · Bhara ${formatMoney(b.paid)}</div></div>
     ${pill}
   </div>`;
 }
@@ -243,7 +314,7 @@ function renderRoommates() {
         <span class="pill ${m.status === "active" ? "pill-green" : "pill-gray"}">${m.status === "active" ? "Active" : "Inactive"}</span>
         ${m.status === "active" ? `<button class="btn-text" data-deactivate="${m.uid}">Remove</button>` : ""}
       </div>
-    </div>`).join("") : emptyState("👥", "No roommates yet", "Share your room code to get started.");
+    </div>`).join("") : emptyState("👥", "Abhi aap akele ho", "Akele bhi chala sakte ho. Roommate add karna ho to room code share karo.");
   $("membersList").querySelectorAll("[data-deactivate]").forEach(btn => {
     btn.onclick = () => confirmAction("Remove this roommate?", "Their financial history will be kept, but they'll lose access to the room.", async () => {
       await setMemberStatus(roomId, btn.dataset.deactivate, "inactive");
@@ -251,6 +322,10 @@ function renderRoommates() {
     });
   });
 }
+$("shareCodeBtn").addEventListener("click", () => {
+  const msg = `Mere room "${roomData?.name || ""}" me join karo.\nApp: ${ROOT_PATH}\n"Student Corner" se login/register karo, phir Room tab me ye code daalo: ${roomData?.code || ""}`;
+  window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank", "noopener");
+});
 $("copyCodeBtn").addEventListener("click", () => {
   navigator.clipboard.writeText(roomData?.code || "").then(() => showToast("Room code copied."));
 });
@@ -267,7 +342,7 @@ function renderBalanceTab(balances) {
   $("settlementsList").querySelectorAll("[data-settle]").forEach(btn => {
     btn.onclick = async () => {
       const t = transfers[Number(btn.dataset.settle)];
-      await recordSettlement(roomId, currentUser.uid, { fromUid: t.fromUid, toUid: t.toUid, amountPaise: t.amountPaise, note: `${t.fromName} to ${t.toName}` });
+      await recordSettlement(roomId, currentUser.uid, { fromUid: t.fromUid, toUid: t.toUid, amountPaise: t.amountPaise, month: selectedMonth, note: `${t.fromName} to ${t.toName}` });
       showToast("Settlement recorded.");
     };
   });
@@ -285,10 +360,19 @@ document.querySelectorAll(".nav-item").forEach(item => {
     if (item.dataset.tab === "add") { $("addChoiceOverlay").classList.remove("hidden"); return; }
     document.querySelectorAll(".nav-item").forEach(i => i.classList.remove("active"));
     item.classList.add("active");
-    ["home", "expenses", "roommates", "balance"].forEach(t => $("tab-" + t).classList.add("hidden"));
-    $("tab-" + item.dataset.tab).classList.remove("hidden");
+    roomTab = item.dataset.tab;
+    showRoomTab();
   });
 });
+// Roommate / Studies switch: room tabs and the Study Hub never show together.
+let roomTab = "home", appMode = "room";
+const ROOM_TABS = ["home", "expenses", "roommates", "balance"];
+function showRoomTab() {
+  ROOM_TABS.forEach(t => $("tab-" + t).classList.toggle("hidden", appMode !== "room" || t !== roomTab));
+  $("tab-study").classList.toggle("hidden", appMode !== "study");
+}
+let adsCtl = null;
+function applyMode(mode) { appMode = mode; if (!adsCtl) adsCtl = mountAds($("adSlot"), mode === "study" ? "study" : "room"); else adsCtl.setPlacement(mode === "study" ? "study" : "room"); showRoomTab(); if (roomChecked && !hasRoom) showNoRoomState(); }
 $("fabAdd").addEventListener("click", () => $("addChoiceOverlay").classList.remove("hidden"));
 $("choiceExpense").addEventListener("click", () => { $("addChoiceOverlay").classList.add("hidden"); openExpenseForm(); });
 $("choicePayment").addEventListener("click", () => { $("addChoiceOverlay").classList.add("hidden"); openPaymentForm(); });
@@ -313,6 +397,7 @@ function renderExpenseForm() {
   $("exPaidBy").innerHTML = opts;
   $("exPersonalOwner").innerHTML = opts;
   $("payPaidBy").innerHTML = opts;
+  $("payTo").innerHTML = opts;
   renderSplitRows();
 }
 document.querySelectorAll('[data-type]').forEach(chip => {
@@ -471,6 +556,10 @@ $("expenseForm").addEventListener("submit", async (e) => {
 function openPaymentForm() {
   $("paymentForm").reset();
   $("payDate").value = dateToInputValue(new Date());
+  // Usually a roommate pays the admin: default "Paid To" = admin, "Paid By" = first other member.
+  $("payTo").value = roomData?.adminUid || currentUser.uid;
+  const firstOther = members.find(m => m.status === "active" && m.uid !== $("payTo").value);
+  if (firstOther) $("payPaidBy").value = firstOther.uid;
   document.querySelectorAll('#payMethodChips .chip').forEach(c => c.classList.toggle("active", c.dataset.method === "Cash"));
   $("paymentOverlay").classList.remove("hidden");
 }
@@ -485,8 +574,10 @@ $("paymentForm").addEventListener("submit", async (e) => {
       const amountPaise = rupeesToPaise($("payAmount").value);
       if (!amountPaise || amountPaise <= 0) return showToast("Please enter a valid amount.");
       const dateVal = dateInputToDate($("payDate").value);
+      if ($("payPaidBy").value === $("payTo").value) return showToast("Dene wala aur lene wala alag hone chahiye.");
       await addPayment(roomId, currentUser.uid, {
         paidBy: $("payPaidBy").value,
+        paidTo: $("payTo").value,
         amountPaise,
         date: dateVal, month: monthKey(dateVal),
         method: document.querySelector("#payMethodChips .chip.active")?.dataset.method || "Cash",
