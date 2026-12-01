@@ -21,6 +21,11 @@
   <div class="landing-logo">🏠 THE ROOMMATE</div>
   <div class="landing-tag">"Room ka poora hisaab, sabke saamne clear."</div>
   <div id="cableRibbon" class="offer-ribbon hidden"></div>
+  <div id="installCard" class="hidden" style="margin:0 0 14px;padding:14px 16px;border-radius:16px;background:#17163A;color:#fff;">
+    <div style="font-weight:800;font-size:1rem;">📲 App phone me install karo</div>
+    <div id="installHint" style="font-size:.86rem;margin-top:4px;color:#D6D5F5;line-height:1.45;"></div>
+    <button type="button" id="installBtn" class="hidden" style="margin-top:10px;background:#FFD23F;color:#17163A;border:none;border-radius:12px;padding:11px 18px;font-weight:800;font-size:.95rem;">⬇️ Install karo</button>
+  </div>
   <div class="role-grid">
     <div class="role-card" data-role="roomAdmin">
       <div class="emoji">👨‍💼</div>
@@ -102,7 +107,7 @@ import { getCableOffer, CABLE_NAME } from "./js/cable.js";
 import { captureRef } from "./js/refer.js";
 captureRef();   // ?ref=CODE yaad rakho
 import { openSupport } from "./js/support.js";
-import { friendlyError, validateEmail, validateMobile, withLoading, showToast } from "./js/common.js";
+import { friendlyError, validateEmail, validateMobile, withLoading, showToast, isStandalone, canPromptInstall, promptInstall } from "./js/common.js";
 import { getFeatures } from "./js/property-data.js";
 import { mountAds } from "./js/ads.js";
 
@@ -146,6 +151,35 @@ getCableOffer().then((o) => {
   $("cableRibbon").classList.remove("hidden");
 });
 $("landingHelp").onclick = () => openSupport({ user: null });
+
+// ---- "App install karo" card (Android ek click, iPhone / in-app browser ke liye steps) ----
+(function installCard() {
+  if (isStandalone()) return;                       // app pehle se installed hai
+  const ua = navigator.userAgent || "";
+  const inApp = /FBAN|FBAV|Instagram|Line\/|; wv\)/i.test(ua);   // Facebook / Instagram ka andar ka browser
+  const ios = /iPhone|iPad|iPod/i.test(ua);
+  const card = $("installCard"), hint = $("installHint"), btn = $("installBtn");
+  function render() {
+    card.classList.remove("hidden");
+    if (canPromptInstall()) {
+      hint.textContent = "Ek click me app home screen par aa jayega. Fast khulta hai aur internet kam lagta hai.";
+      btn.classList.remove("hidden");
+    } else if (inApp) {
+      hint.textContent = "Install karne ke liye upar ke ⋮ (ya ⋯) menu se “Open in Chrome / Browser me kholo” dabao, phir yahi page dobara dekho.";
+      btn.classList.add("hidden");
+    } else if (ios) {
+      hint.textContent = "iPhone me: Safari me neeche Share (⬆️) dabao → “Add to Home Screen” → Add.";
+      btn.classList.add("hidden");
+    } else {
+      hint.textContent = "Chrome me upar ⋮ menu → “Install app” ya “Add to Home screen” dabao.";
+      btn.classList.add("hidden");
+    }
+  }
+  btn.onclick = async () => { const ok = await promptInstall(); if (ok) card.classList.add("hidden"); else render(); };
+  window.addEventListener("pwa-installable", render);
+  window.addEventListener("pwa-installed", () => card.classList.add("hidden"));
+  render();
+})();
 
 mountAds($("adSlot"), "home"); // sponsored banner: only while Vikka Team Ads switch is ON
 // PG / Hostel / Makan Malik card shows only while the Vikka Team switch is ON.
