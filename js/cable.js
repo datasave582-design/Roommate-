@@ -85,7 +85,7 @@ export function mountCableBanner(el, user, profile) {
   function render() {
     if (!claim) { el.innerHTML = ""; return; }
     const hasAddr = !!claim.address;
-    const dayLine = `<div class="cb-sub">📅 Cable tab bheji jayegi jab aap <b>${NEED_DAYS} din roz</b> app use karoge. Abhi: <b>${Math.min(days, NEED_DAYS)}/${NEED_DAYS}</b> din.</div>`;
+    const dayLine = `<div class="cb-sub">📅 Cable tab bheji jayegi jab aap <b>${NEED_DAYS} din roz</b> app use karoge. Abhi: <b>${Math.min(days, NEED_DAYS)}/${NEED_DAYS}</b> din.</div><div class="cb-bar"><i style="width:${Math.round(Math.min(days, NEED_DAYS) * 100 / NEED_DAYS)}%"></i></div>`;
     let body;
     if (claim.status === "sent") {
       body = `<div class="cb-title">✅ Aapki free fast data cable bhej di gayi hai!</div>

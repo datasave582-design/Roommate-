@@ -155,12 +155,13 @@ export function mountStudy(root, user) {
     const tabs = [
       ["today", "🏠 Mission"], ["affairs", "📰 Current Affairs"],
       ["goals", "🎯 Goals"], ["timetable", "📅 Timetable"],
-      ["focus", "⏱️ Focus"], ["notes", "📝 Notes"],
+      ["focus", "⏱️ Focus"], ["practice", "🧠 Practice"], ["notes", "📝 Notes"],
       ["tools", "🛠️ Student Tools"], ["progress", "📊 Progress"]
     ];
     root.querySelector("#stTabs").innerHTML = tabs.map(([k,l]) => `<div class="chip ${tab===k?"active":""}" data-act="tab" data-v="${k}">${l}</div>`).join("");
-    const views = {today:vToday, affairs:vAffairs, goals:vGoals, timetable:vTimetable, focus:vFocus, tools:vTools, notes:vNotes, progress:vProgress};
+    const views = {today:vToday, affairs:vAffairs, goals:vGoals, timetable:vTimetable, focus:vFocus, practice:vPractice, tools:vTools, notes:vNotes, progress:vProgress};
     body.innerHTML = (views[tab] || vToday)();
+    document.dispatchEvent(new CustomEvent("vikka:studytab", { detail: tab }));
     if (tab === "focus") tick();
     if (openGoal) { const sh = document.querySelector("#stSheet .sheet"); if (sh) sh.innerHTML = goalSheet(openGoal); }
   }
@@ -177,10 +178,15 @@ export function mountStudy(root, user) {
     const h=new Date().getHours(), greet=h<12?"Good Morning":h<17?"Good Afternoon":"Good Evening";
     const [q,tag]=quoteOfDay();
     return `<div class="st-morning"><div class="hi">${greet}, ${esc(user.displayName||"Student")} 👋</div><div class="q">“${esc(q)}”</div><div class="a">— ${tag}</div></div>
+      ${teamBanner()}${giftBanner()}
       <div class="stat-grid"><div class="stat-card"><div class="label">🔥 Study Streak</div><div class="value">${streak()} din</div></div><div class="stat-card"><div class="label">Aaj ka Focus</div><div class="value">${fmtMin(minsOn(today))}</div></div></div>
       <div class="card"><div class="st-row"><div class="st-ring" style="--p:${pct}"><span>${pct}%</span></div><div style="flex:1"><b>Daily Study Mission</b><div class="person-meta">${done}/${tasks.length} missions complete</div></div><button class="btn btn-primary" style="width:auto;padding:10px 14px" data-act="taskAdd">+ Mission</button></div></div>
       <div class="card">${tasks.length?tasks.map(taskRow).join(""):`<div class="empty-state" style="padding:20px"><div class="emoji">🎯</div>Aaj ka mission add karein.</div>`}</div>
       <div class="card"><b>📰 Aaj ki Current Affairs</b><p class="person-meta">Vikka Team ki daily post padhne ke liye Current Affairs tab kholen.</p><button class="btn btn-outline" data-act="tab" data-v="affairs">Current Affairs padhein</button></div>
+      <div class="card"><div style="font-weight:700;margin-bottom:8px">⏰ Reminders</div>
+        <div class="field"><label>Subah ki motivation ka time</label><input type="time" id="stMorn" value="${prefs.morningTime}"></div>
+        <button class="btn btn-outline" data-act="notifOn">🔔 Notifications ON karo</button>
+        <div class="person-meta" style="margin-top:8px">Mission ke time par reminder tab aata hai jab app khula ho ya install ho.</div></div>
       <div class="card"><b>🔄 Revision Reminder</b><p class="person-meta">Revision ke liye alag mission banayein aur time set karein, reminder usi schedule ke mutabik aayega.</p><button class="btn btn-outline" data-act="taskAdd">+ Revision Mission</button></div>
       <div class="card"><b>📅 My Study Timetable</b><p class="person-meta">Agle 7 din ke study missions aur unka time dekhein.</p><button class="btn btn-outline" data-act="tab" data-v="timetable">Timetable kholen</button></div>
       <div class="card"><b>⏱️ Focus Timer</b><p class="person-meta">25 minute focus session shuru karein.</p><button class="btn btn-outline" data-act="tab" data-v="focus">Focus Timer kholen</button></div>`;
@@ -258,8 +264,9 @@ export function mountStudy(root, user) {
       <div class="st-tool-grid">
         <a class="st-tool" href="${ROOT_PATH}tools/index.html#pdf"><span>📄</span><b>PDF Tools</b><small>Merge, Split, Image to PDF</small></a>
         <a class="st-tool" href="${ROOT_PATH}tools/index.html#image"><span>🖼️</span><b>Image Resize</b><small>Resize, compress, JPG / PNG</small></a>
-        <a class="st-tool" href="${ROOT_PATH}tools/index.html#exam"><span>🪪</span><b>Exam Photo</b><small>Photo / signature KB set karein</small></a>
-        <a class="st-tool" href="${ROOT_PATH}tools/index.html#calculators"><span>🧮</span><b>Quick Calculators</b><small>Age, percentage, marks</small></a>
+        <a class="st-tool" href="${ROOT_PATH}tools/index.html#exam"><span>🪪</span><b>Exam Photo</b><small>Photo / signature KB dropdown</small></a>
+        <a class="st-tool" href="${ROOT_PATH}tools/index.html#strip"><span>🏷️</span><b>Photo + Name/Date</b><small>Form wali strip photo</small></a>
+        <a class="st-tool" href="${ROOT_PATH}tools/index.html#calculators"><span>🧮</span><b>Calculators</b><small>Percentage, age, marks, CGPA</small></a>
       </div>
       <div class="person-meta" style="margin-top:12px">Privacy: selected files aapke device par hi process hoti hain. PDF merge/split ke liye pehli baar internet connection par library load ho sakti hai.</div>
     </div>`;
@@ -769,7 +776,7 @@ export function mountStudy(root, user) {
       else if (a === "notifOn") {
         if (!("Notification" in window)) return showToast("Is browser me notifications support nahi.");
         const p = await Notification.requestPermission();
-        await setDoc(doc(db, "users", uid, "study_prefs", "main"), { morningTime: document.getElementById("stMorn").value || "06:30", reminders: true }, { merge: true });
+        await setDoc(doc(db, "users", uid, "study_prefs", "main"), { morningTime: (document.getElementById("stMorn") || {}).value || prefs.morningTime || "06:30", reminders: true }, { merge: true });
         showToast(p === "granted" ? "Reminders ON ✅" : "Permission nahi mili. Browser settings me allow karo.");
       }
       else if (a === "tmPreset") { if (!tm.running) { tm.total = tm.left = Number(el.dataset.v) * 60; render(); } }

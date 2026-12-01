@@ -81,6 +81,7 @@ export async function mountReferCard(el, user, profile) {
   el.innerHTML = `<div class="cable-card">
     <div class="cb-title">🤝 ${NEED_FRIENDS} dost refer karo, 1 FREE data cable pao</div>
     <div class="cb-sub">Dost app join kare aur <b>${NEED_DAYS} din tak</b> phone me rakhe/use kare. Pure hue dost: <b>${Math.min(done, NEED_FRIENDS)}/${NEED_FRIENDS}</b></div>
+    <div class="cb-bar"><i style="width:${Math.round(Math.min(done, NEED_FRIENDS) * 100 / NEED_FRIENDS)}%"></i></div>
     ${listHtml}${mineHtml}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
       <a class="btn btn-primary" style="width:auto;padding:10px 16px;text-decoration:none;" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waText)}">WhatsApp par bhejo</a>

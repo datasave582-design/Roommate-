@@ -2,7 +2,7 @@
 import { db } from "./firebase-config.js";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
-document.title = document.title.includes("|") ? document.title : "Vikka Studies";
+document.title = document.title.replace(/The Roommate/gi, "Vikka Studies");
 const applyIcon = (href) => {
   document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach((el) => el.remove());
   const icon = document.createElement("link");

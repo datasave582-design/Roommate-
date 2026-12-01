@@ -27,22 +27,35 @@ const deviceError = () => {
   return e;
 };
 
-/** Lock ka owner dekho. true = is device par ye user ok hai (ya lock abhi khali hai). */
-export async function deviceAllows(uid) {
+const isDenied = (e) => !!e && (e.code === "permission-denied" || /insufficient permissions|permission-denied/i.test(e.message || ""));
+
+/** Lock ki sthiti: "free" | "mine" | "other" | "unknown".
+ *  Rules ke hisaab se doosre account ka lock padhna permission-denied deta hai -> wahi "other" hai. */
+async function lockState(ref, uid) {
   try {
-    const s = await getDoc(doc(db, "deviceLocks", getDeviceId()));
-    return !s.exists() || s.data().uid === uid;
-  } catch (e) { return true; }   // network / rules error me user ko rokna nahi
+    const s = await getDoc(ref);
+    if (!s.exists()) return "free";
+    return s.data().uid === uid ? "mine" : "other";
+  } catch (e) {
+    return isDenied(e) ? "other" : "unknown";   // network error = unknown (user ko rokna nahi)
+  }
+}
+
+/** true = is device par ye user ok hai (ya lock abhi khali hai). */
+export async function deviceAllows(uid) {
+  try { return (await lockState(doc(db, "deviceLocks", getDeviceId()), uid)) !== "other"; }
+  catch (e) { return true; }   // koi bhi anjaan error: user ko rokna nahi
 }
 
 /** Is device ko user ke naam lock karo. Doosre user ka lock ho to deviceError throw. Lock pehle se apna ho to kuch nahi. */
 export async function claimDevice(uid) {
-  const ref = doc(db, "deviceLocks", getDeviceId());
-  let s = null;
-  try { s = await getDoc(ref); } catch (e) { return; }
-  if (s.exists()) { if (s.data().uid === uid) return; throw deviceError(); }
+  let ref;
+  try { ref = doc(db, "deviceLocks", getDeviceId()); } catch (e) { return; }
+  const st = await lockState(ref, uid);
+  if (st === "other") throw deviceError();
+  if (st !== "free") return;
   try { await setDoc(ref, { uid, createdAt: serverTimestamp() }); }
-  catch (e) { const again = await getDoc(ref).catch(() => null); if (again && again.exists() && again.data().uid !== uid) throw deviceError(); }
+  catch (e) { if ((await lockState(ref, uid)) === "other") throw deviceError(); }
 }
 
 /** Registration se pehle (profile banane se pehle) check. */
