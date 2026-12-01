@@ -66,8 +66,6 @@
       <button type="button" data-mode="room" class="active">🏠 Roommate</button>
       <button type="button" data-mode="study">📚 Studies</button>
     </div>
-    <div id="cableBanner"></div>
-    <div id="referCard"></div>
     <div id="adSlot" class="ad-slot hidden"></div>
     <section id="tab-home">
       <div class="card" style="text-align:center;padding:22px;margin-bottom:16px;">
@@ -82,7 +80,7 @@
       </div>
       <div class="section-title">Recent Expenses</div>
       <div id="recentExpenses" class="card"></div>
-    </section>
+</section>
 
     <section id="tab-expenses" class="hidden">
       <div class="row" style="margin-bottom:12px;">
@@ -101,10 +99,17 @@
     </section>
 
     <section id="tab-study" class="hidden"></section>
+    <!-- Offers: sirf Home (Roommate) aur Studies "Mission" ke bilkul neeche dikhte hain (js/offers.js) -->
+    <div id="offerCards" class="offer-cards hidden">
+      <div class="section-title">🎁 Free rewards</div>
+      <div id="cableBanner"></div>
+      <div id="referCard"></div>
+    </div>
 
     <section id="tab-profile" class="hidden">
       <div class="card" id="profileCard"></div>
     </section>
+  
   </div>
 
   <div class="bottom-nav">
@@ -124,5 +129,6 @@
 
 <script type="module" src="dashboard.js"></script>
 <script type="module" src="../js/branding.js"></script>
+<script type="module" src="../js/offers.js"></script>
 </body>
 </html>
