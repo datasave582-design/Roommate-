@@ -1,7 +1,7 @@
 {
   "id": "./index.html",
-  "name": "The Roommate",
-  "short_name": "Roommate",
+  "name": "Vikka Studies",
+  "short_name": "VS",
   "description": "Room ka poora hisaab, sabke saamne clear.",
   "start_url": "./index.html",
   "scope": "./",
