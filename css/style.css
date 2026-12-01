@@ -284,3 +284,18 @@ details.faq summary{font-weight:700;font-size:.92rem;cursor:pointer;}
 details.faq p{margin-top:8px;font-size:.88rem;color:var(--text-dim);line-height:1.5;}
 .tk{border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:10px;background:#fff;}
 .tk-reply{background:var(--green-bg);color:var(--green);border-radius:10px;padding:8px 10px;font-size:.86rem;margin-top:6px;}
+
+
+/* Android-inspired Vikka landing refresh */
+.landing{justify-content:flex-start;padding-top:calc(34px + env(safe-area-inset-top));background:radial-gradient(620px 320px at 90% -5%,rgba(91,75,219,.48),transparent 65%),linear-gradient(180deg,#17163A 0%,#211F50 52%,#F4F3FB 52%,#F4F3FB 100%);}
+.landing-logo{align-self:flex-start;width:100%;max-width:520px;margin:8px auto 6px;text-align:left;font-size:1.75rem;letter-spacing:-.04em;}
+.landing-tag{align-self:flex-start;width:100%;max-width:520px;margin:0 auto 28px;text-align:left;font-size:.9rem;color:#D8D6F5;}
+.role-grid{width:100%;max-width:520px;gap:12px;margin:0 auto;}
+.role-card{background:#fff;border:1px solid #E7E5F5;border-radius:22px;padding:17px 16px;gap:14px;box-shadow:0 8px 22px rgba(15,18,55,.10);backdrop-filter:none;-webkit-backdrop-filter:none;min-height:94px;}
+.role-card .emoji{width:58px;height:58px;border-radius:18px;background:#F0EEFF;color:#373078;font-size:1.8rem;}
+.role-card h3{color:#201E48;font-size:1rem;}
+.role-card p{color:#777493;font-size:.8rem;line-height:1.4;}
+.role-card:hover{background:#fff;border-color:#B9B1FF;transform:translateY(-2px);}
+.landing-help{color:#514D78;background:#fff;border:1px solid #E7E5F5;box-shadow:0 5px 16px rgba(15,18,55,.08);margin-top:18px;}
+.landing .ad-slot{color:#514D78;}
+@media(min-width:760px){.landing{justify-content:center;background:radial-gradient(900px 500px at 85% -10%,rgba(91,75,219,.55),transparent 60%),radial-gradient(700px 420px at -10% 110%,rgba(255,180,58,.20),transparent 60%),var(--ink);}.landing-logo,.landing-tag{align-self:center;text-align:center}.role-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-width:900px}.role-card{flex-direction:column;text-align:center;justify-content:center;min-height:190px}.role-card p{max-width:26ch}}
