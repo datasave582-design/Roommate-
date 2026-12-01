@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>The Roommate — Room ka poora hisaab</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0F2A47">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#17163A">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -21,18 +23,18 @@
   <div class="role-grid">
     <div class="role-card" data-role="roomAdmin">
       <div class="emoji">👨‍💼</div>
-      <div><h3>Room Admin</h3><p>Manage room expenses &amp; roommates</p></div>
+      <div><h3>Room Admin</h3><p>Room ka hisaab — roommates add karo ya akele chalao</p></div>
     </div>
-    <div class="role-card soon" data-role="landlord">
-      <span class="soon-badge">SOON</span>
-      <div class="emoji">🏠</div>
-      <div><h3>Makan Malik</h3><p>Manage building, rooms &amp; rent</p></div>
+    <div class="role-card hidden" id="landlordCard" data-role="landlord">
+      <div class="emoji">🏘️</div>
+      <div><h3>PG / Hostel / Makan Malik</h3><p>Apna PG, hostel ya makaan register karo — Room Admin aapse code se connect karega</p></div>
     </div>
     <div class="role-card" data-role="roommate">
-      <div class="emoji">👤</div>
-      <div><h3>Roommate</h3><p>View room account &amp; updates</p></div>
+      <div class="emoji">📚</div>
+      <div><h3>Student Corner</h3><p>Padhai: goals, focus, notes, mock tests (room join karna optional)</p></div>
     </div>
   </div>
+  <div id="adSlot" class="ad-slot hidden"></div>
 </div>
 
 <!-- ===== Login ===== -->
@@ -75,10 +77,12 @@ import { auth, db, ROOT_PATH } from "./js/firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import { registerUser, loginUser, resetPassword, getUserProfile } from "./js/auth.js";
 import { friendlyError, validateEmail, validateMobile, withLoading, showToast } from "./js/common.js";
+import { getFeatures } from "./js/property-data.js";
+import { mountAds } from "./js/ads.js";
 
 const $ = (id) => document.getElementById(id);
 const dashFor = { roomAdmin: ROOT_PATH + "admin/dashboard.html", landlord: ROOT_PATH + "landlord/dashboard.html", roommate: ROOT_PATH + "roommate/dashboard.html" };
-const roleLabel = { roomAdmin: "Room Admin", landlord: "Makan Malik", roommate: "Roommate" };
+const roleLabel = { roomAdmin: "Room Admin", landlord: "PG / Hostel / Makan Malik", roommate: "Student Corner" };
 
 let selectedRole = null;
 function show(view) {
@@ -89,23 +93,25 @@ function show(view) {
 // ---- Boot: if already logged in, skip straight to their dashboard ----
 onAuthStateChanged(auth, async (user) => {
   if (user) {
-    const profile = await getUserProfile(user.uid);
-    if (profile && dashFor[profile.role]) {
-      window.location.href = dashFor[profile.role];
-      return;
-    }
+    try {
+      const profile = await getUserProfile(user.uid);
+      if (profile && dashFor[profile.role]) {
+        window.location.href = dashFor[profile.role];
+        return;
+      }
+    } catch (err) { /* offline / rules issue: fall through to the landing page */ }
   }
   $("loader").classList.add("hidden");
   show("landing");
 });
 
+mountAds($("adSlot"), "home"); // sponsored banner: only while Vikka Team Ads switch is ON
+// PG / Hostel / Makan Malik card shows only while the Vikka Team switch is ON.
+getFeatures().then((f) => { if (f.landlordEnabled) $("landlordCard").classList.remove("hidden"); });
+
 document.querySelectorAll(".role-card").forEach(card => {
   card.addEventListener("click", () => {
     const role = card.dataset.role;
-    if (role === "landlord") {
-      showToast("Makan Malik portal is launching soon 🚧");
-      return;
-    }
     selectedRole = role;
     const label = roleLabel[selectedRole];
     $("loginTitle").textContent = label + " Login";

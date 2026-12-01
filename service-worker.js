@@ -1,18 +1,36 @@
 // service-worker.js — caches the static app shell only. All data goes through
-// Firestore's own offline-capable SDK (see firebase-config.js persistentLocalCache);
-// this worker never intercepts Firestore/Auth network calls, so a write only
-// ever reports success once Firebase has actually confirmed it (spec §59).
-const CACHE_NAME = "roommate-shell-v1";
-// Relative (no leading "/") so these resolve against this file's own location —
-// works whether the site is deployed at a domain root or under a sub-path
-// (e.g. GitHub Project Pages: username.github.io/repo-name/).
+// Firestore's own offline-capable SDK (see firebase-config.js); this worker never
+// touches Firestore/Auth/Functions traffic, so a write only ever reports success
+// once Firebase has actually confirmed it.
+//
+// Strategy: NETWORK-FIRST for our own files (so a new deploy shows up immediately,
+// the old cache-first version kept serving stale JS), falling back to the cache
+// when offline. Bump CACHE_NAME only if you want to drop old cached files.
+const CACHE_NAME = "roommate-shell-v10";
+// Relative paths resolve against this file's location, so this works at a domain
+// root and under a sub-path (GitHub Project Pages).
 const SHELL_FILES = [
   "index.html",
   "css/style.css",
+  "css/study.css",
   "js/firebase-config.js",
   "js/auth.js",
   "js/common.js",
   "js/room-data.js",
+  "js/mode.js",
+  "js/property-data.js",
+  "js/ads.js",
+  "js/points.js",
+  "js/chat-data.js",
+  "chat/index.html",
+  "chat/chat.js",
+  "landlord/dashboard.html",
+  "landlord/dashboard.js",
+  "vikka/index.html",
+  "vikka/team.js",
+  "js/study.js",
+  "js/study-ai.js",
+  "js/study-papers.js",
   "admin/dashboard.html",
   "admin/dashboard.js",
   "roommate/dashboard.html",
@@ -23,24 +41,41 @@ const SHELL_FILES = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+  // One missing file must not break the whole install, so add them individually.
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.all(SHELL_FILES.map((f) => cache.add(f).catch(() => {}))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  // Never cache/intercept Firebase or Google API calls — those must always hit the network
-  // so the app can show a real offline state instead of stale/fake data.
-  if (url.hostname.includes("googleapis.com") || url.hostname.includes("firebaseio.com") || url.hostname.includes("gstatic.com")) {
-    return;
-  }
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  // Only handle our own origin. Firebase SDK files (gstatic), Firestore/Auth (googleapis),
+  // Cloud Functions and fonts all go straight to the network.
+  if (url.origin !== self.location.origin) return;
+
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).catch(() => caches.match("index.html")))
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req).then((hit) => hit || (req.mode === "navigate" ? caches.match("index.html") : Response.error()))
+      )
   );
 });

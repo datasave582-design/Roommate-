@@ -7,9 +7,8 @@ rules_version = '2';
 // re-checked here against server-held facts: rooms/{id}.adminUid,
 // properties/{id}.ownerUid, and rooms/{id}/members/{uid}.status.
 //
-// Phase 1 covers Room Admin + Roommate collections. Landlord/property
-// collections are included so Phase 2 can attach directly without a
-// rules rewrite; they currently allow only the owning landlord full access.
+// Landlord / PG / Hostel collections (properties, propertyCodes, propertyLinks)
+// only work while the Vikka Team switch appConfig/features.landlordEnabled is ON.
 // ============================================================================
 
 service cloud.firestore {
@@ -46,6 +45,31 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/properties/$(propertyId))
         && get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerUid == request.auth.uid;
     }
+    function isTeam() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/appConfig/team)
+        && request.auth.uid in get(/databases/$(database)/documents/appConfig/team).data.adminUids;
+    }
+    // Vikka Team switch: appConfig/features.landlordEnabled (missing doc = OFF).
+    function featureOn() {
+      return exists(/databases/$(database)/documents/appConfig/features)
+        && get(/databases/$(database)/documents/appConfig/features).data.get("landlordEnabled", false) == true;
+    }
+    // A propertyLinks write is valid only for a real, Vikka-issued code and matching property/owner.
+    function linkCodeOk(d) {
+      return exists(/databases/$(database)/documents/propertyCodes/$(d.code))
+        && get(/databases/$(database)/documents/propertyCodes/$(d.code)).data.propertyId == d.propertyId
+        && get(/databases/$(database)/documents/propertyCodes/$(d.code)).data.ownerUid == d.ownerUid;
+    }
+    // Blocked by the Vikka Team (users/{uid}.blocked) — can't post in chat.
+    function iAmBlocked() {
+      return myProfile().get("blocked", false) == true;
+    }
+    // Today's date in India (UTC+5:30) as yyyymmdd — daily login points are once per IST day.
+    function istDay() {
+      let t = request.time + duration.value(330, 'm');
+      return t.year() * 10000 + t.month() * 100 + t.day();
+    }
     function roleUnchanged() {
       return request.resource.data.role == resource.data.role;
     }
@@ -58,25 +82,42 @@ service cloud.firestore {
     match /users/{uid} {
       allow create: if isSelf(uid)
         && request.resource.data.uid == uid
-        && request.resource.data.role in ["roomAdmin", "landlord", "roommate"];
+        && request.resource.data.role in ["roomAdmin", "landlord", "roommate"]
+        && (request.resource.data.role != "landlord" || featureOn());
 
-      allow read: if isSelf(uid)
-        || (resource.data.roomId != null
-            && exists(/databases/$(database)/documents/rooms/$(resource.data.roomId)/members/$(request.auth.uid)));
+      // Vikka Team (appConfig/team) can read profiles for the team dashboard (vikka/index.html).
+      allow read: if isTeam() || isSelf(uid)
+        || (resource.data.roomId != null && isActiveRoomMember(resource.data.roomId));
 
       // Two ways a user doc can be updated, both frontend-blocked from
       // touching role/uid:
       //  1. The user updates their own profile fields.
       //  2. The admin of the room named in the incoming write stamps
       //     `roomId` onto a member's profile right after approving them.
-      allow update: if roleUnchanged() && request.resource.data.uid == resource.data.uid
-        && (isSelf(uid) || isRoomAdmin(request.resource.data.roomId));
+      allow update: if (roleUnchanged() && request.resource.data.uid == resource.data.uid
+          && request.resource.data.get("blocked", false) == resource.data.get("blocked", false)
+          && (isSelf(uid) || isRoomAdmin(request.resource.data.roomId)))
+        // Vikka Team block / unblock — touches nothing else.
+        || (isTeam() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["blocked", "updatedAt"]));
 
       allow delete: if false;
 
+      // Study Hub — private to the owner (goals, topics, tasks, notes, sessions, tests, prefs)
+      match /{studyCol}/{docId} {
+        allow read, write: if isSelf(uid) && studyCol.matches("study_.*");
+      }
+      match /study_prefs/{docId} {
+        allow read, write: if isSelf(uid);
+      }
+
       match /notifications/{notifId} {
         allow read, update: if isSelf(uid);
-        allow create: if isSignedIn(); // server-side trigger or peer action creates a notification for another user
+        // Peer action (e.g. admin -> roommate). Shape-checked so it can't be abused as a general write channel.
+        allow create: if isSignedIn()
+          && request.resource.data.keys().hasOnly(["title", "message", "type", "relatedId", "read", "createdAt"])
+          && request.resource.data.read == false
+          && request.resource.data.title is string && request.resource.data.title.size() <= 120
+          && request.resource.data.message is string && request.resource.data.message.size() <= 300;
         allow delete: if false;
       }
     }
@@ -96,44 +137,46 @@ service cloud.firestore {
     // ---------------------------------------------------------------------
     match /rooms/{roomId} {
       allow create: if isSignedIn() && request.resource.data.adminUid == request.auth.uid;
-      allow read: if isRoomMember(roomId);
+      allow read: if isActiveRoomMember(roomId) || isTeam(); // team: room info only, never expenses/payments
       allow update: if isRoomAdmin(roomId)
         && request.resource.data.adminUid == resource.data.adminUid
         && request.resource.data.roomId == resource.data.roomId;
       allow delete: if false;
 
       match /members/{memberUid} {
-        allow read: if isRoomMember(roomId);
+        // A removed (inactive) roommate can still read their OWN member doc so the app can
+        // tell them they were removed — but nothing else in the room.
+        allow read: if isActiveRoomMember(roomId) || isSelf(memberUid) || isTeam();
         allow create, update: if isRoomAdmin(roomId);
         allow delete: if false; // deactivate via status field — never destroy financial history
       }
 
       match /categories/{categoryId} {
-        allow read: if isRoomMember(roomId);
+        allow read: if isActiveRoomMember(roomId);
         allow create: if isRoomAdmin(roomId);
         allow update, delete: if false;
       }
 
       match /expenses/{expenseId} {
-        allow read: if isRoomMember(roomId);
+        allow read: if isActiveRoomMember(roomId);
         allow create, update: if isRoomAdmin(roomId); // roommates are read-only, per spec §21
         allow delete: if false; // archive-only, never hard-delete financial records
       }
 
       match /payments/{paymentId} {
-        allow read: if isRoomMember(roomId);
+        allow read: if isActiveRoomMember(roomId);
         allow create: if isRoomAdmin(roomId);
         allow update, delete: if false;
       }
 
       match /settlements/{settlementId} {
-        allow read: if isRoomMember(roomId);
+        allow read: if isActiveRoomMember(roomId);
         allow create: if isRoomAdmin(roomId);
         allow update, delete: if false;
       }
 
       match /notifications/{notifId} {
-        allow read: if isRoomMember(roomId);
+        allow read: if isActiveRoomMember(roomId);
         allow create: if isRoomAdmin(roomId);
         allow update, delete: if false;
       }
@@ -166,8 +209,21 @@ service cloud.firestore {
     // Landlord / property collections — scaffolded for Phase 2.
     // ---------------------------------------------------------------------
     match /properties/{propertyId} {
-      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow read, update: if isLandlordOwner(propertyId);
+      // One property per owner account (doc id = owner uid). Only while the Vikka Team switch is ON.
+      // The owner can never set the code / status himself — only the Vikka Team issues codes.
+      allow create: if featureOn() && isSignedIn()
+        && propertyId == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && myProfile().role == "landlord"
+        && request.resource.data.code == null
+        && request.resource.data.status == "pending"
+        && request.resource.data.propertyType in ["landlord", "pg", "hostel"];
+      allow read: if isTeam()
+        || (isSignedIn() && (resource == null || resource.data.ownerUid == request.auth.uid));
+      allow update: if (isSignedIn() && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "phone", "address", "city", "totalRooms", "updatedAt"]))
+        || (isTeam()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["code", "codeIssuedAt", "status", "updatedAt"]));
       allow delete: if false;
 
       match /floors/{floorId} {
@@ -200,7 +256,221 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------------------------------------------------------------------
+    // userPoints/{uid} — daily login points. +10 once per IST day; the rule itself checks the
+    // increment and the day, so a client can't give itself extra points.
+    // ---------------------------------------------------------------------
+    match /userPoints/{uid} {
+      allow read: if isSelf(uid) || isTeam();
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(["uid", "points", "totalLogins", "lastDay", "updatedAt"])
+        && request.resource.data.uid == uid
+        && request.resource.data.points == 10
+        && request.resource.data.totalLogins == 1
+        && request.resource.data.lastDay == istDay();
+      allow update: if isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["points", "totalLogins", "lastDay", "updatedAt"])
+        && request.resource.data.points == resource.data.points + 10
+        && request.resource.data.totalLogins == resource.data.totalLogins + 1
+        && request.resource.data.lastDay == istDay()
+        && resource.data.lastDay < istDay();
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Chat. groupMessages = the public "Mukharji Nagar" group (any signed-in, non-blocked user).
+    // dmChats/{uidA_uidB} = personal chats (only the 2 members can read); the Vikka Team can NOT read
+    // personal chats, but can delete group messages. A member can block the other (blockedBy).
+    // ---------------------------------------------------------------------
+    match /groupMessages/{msgId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !iAmBlocked()
+        && request.resource.data.keys().hasOnly(["uid", "name", "text", "createdAt"])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name == myProfile().name
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isTeam() || (isSignedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    match /dmChats/{chatId} {
+      allow read: if isSignedIn() && (resource == null || request.auth.uid in resource.data.members);
+      allow create: if isSignedIn() && !iAmBlocked()
+        && request.resource.data.keys().hasOnly(["members", "names", "lastText", "lastAt", "lastBy", "reads", "blockedBy"])
+        && request.resource.data.members is list && request.resource.data.members.size() == 2
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && chatId == request.resource.data.members[0] + "_" + request.resource.data.members[1]
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.members[0]))
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.members[1]))
+        && request.resource.data.names[request.auth.uid] == myProfile().name
+        && request.resource.data.lastText.size() <= 80
+        && request.resource.data.lastBy == request.auth.uid;
+      allow update: if isSignedIn() && !iAmBlocked()
+        && request.auth.uid in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["lastText", "lastAt", "lastBy", "reads", "blockedBy"])
+        && request.resource.data.get("lastText", "").size() <= 80
+        // I can only change MY entry in blockedBy, never the other person's
+        && request.resource.data.get("blockedBy", []).removeAll([request.auth.uid]).toSet()
+           == resource.data.get("blockedBy", []).removeAll([request.auth.uid]).toSet()
+        // nobody can post into a chat that is blocked
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["lastText", "lastAt", "lastBy"])
+            || resource.data.get("blockedBy", []).size() == 0)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["lastBy"])
+            || request.resource.data.lastBy == request.auth.uid);
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        allow read: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/dmChats/$(chatId)).data.members;
+        allow create: if isSignedIn() && !iAmBlocked()
+          && request.auth.uid in get(/databases/$(database)/documents/dmChats/$(chatId)).data.members
+          && get(/databases/$(database)/documents/dmChats/$(chatId)).data.get("blockedBy", []).size() == 0
+          && request.resource.data.keys().hasOnly(["uid", "text", "createdAt"])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // propertyCodes/{code} — created ONLY by the Vikka Team (one unique code per PG / Hostel / Makan Malik).
+    // Readable by signed-in users so a Room Admin can look a code up.
+    match /propertyCodes/{code} {
+      allow read: if isSignedIn();
+      allow create: if isTeam();
+      allow update, delete: if false;
+    }
+
+    // propertyLinks/{roomId} — a Room Admin connects his room to a property by code, any time,
+    // and can disconnect any time. Needs the feature switch ON to (re)connect.
+    match /propertyLinks/{roomId} {
+      allow read: if isTeam()
+        || (isSignedIn() && (resource == null
+            || resource.data.adminUid == request.auth.uid
+            || resource.data.ownerUid == request.auth.uid));
+      allow create: if featureOn() && isRoomAdmin(roomId)
+        && request.resource.data.roomId == roomId
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.status == "active"
+        && linkCodeOk(request.resource.data);
+      allow update: if isRoomAdmin(roomId) && (
+        (featureOn() && request.resource.data.roomId == roomId
+          && request.resource.data.adminUid == request.auth.uid
+          && request.resource.data.status == "active"
+          && linkCodeOk(request.resource.data))
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "disconnectedAt"])
+          && request.resource.data.status == "disconnected"));
+      allow delete: if false;
+    }
+
+    // appConfig/features {landlordEnabled: bool} — public read (the home page needs it before login);
+    // only the Vikka Team can flip it.
+    match /appConfig/features {
+      allow read: if true;
+      allow write: if isTeam()
+        && request.resource.data.keys().hasOnly(["landlordEnabled", "adsEnabled", "updatedAt"])
+        && request.resource.data.get("landlordEnabled", false) is bool
+        && request.resource.data.get("adsEnabled", false) is bool;
+    }
+
+    // ads/{adId} — banners the Vikka Team runs to earn revenue. Public read (home page shows them before login).
+    // Only the team creates / pauses / deletes. A signed-in viewer may only bump `clicks` by exactly 1.
+    // Master switch: appConfig/features.adsEnabled (OFF = nothing is shown, layout as before).
+    match /ads/{adId} {
+      allow read: if true;
+      allow create: if isTeam()
+        && request.resource.data.keys().hasOnly(["title", "text", "imageUrl", "linkUrl", "placements", "active", "clicks", "createdAt", "updatedAt"])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+        && request.resource.data.text is string && request.resource.data.text.size() <= 160
+        && request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 500
+        && (request.resource.data.imageUrl == "" || request.resource.data.imageUrl.matches("https://.*"))
+        && request.resource.data.linkUrl is string && request.resource.data.linkUrl.size() <= 500
+        && (request.resource.data.linkUrl == "" || request.resource.data.linkUrl.matches("https?://.*"))
+        && request.resource.data.placements is list && request.resource.data.placements.size() >= 1 && request.resource.data.placements.size() <= 4
+        && request.resource.data.active is bool
+        && request.resource.data.clicks == 0;
+      allow update: if (isTeam()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["active", "updatedAt"]))
+        || (isSignedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["clicks"])
+          && request.resource.data.clicks == resource.data.clicks + 1);
+      allow delete: if isTeam();
+    }
+
     // Default deny for anything not explicitly matched above.
+    // ---------------------------------------------------------------------
+    // Team gifts. Students can only create their OWN claim (one per week, id =
+    // uid_weekStart) and read their own claims. The team reviews/updates claims
+    // (status, giftNote) from the Firebase Console / Admin SDK, and sets an
+    // optional public message in appConfig/gifts {message: "..."}. Clients can
+    // never write appConfig or edit a claim.
+    // ---------------------------------------------------------------------
+    match /giftClaims/{claimId} {
+      allow read: if isTeam() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && claimId == request.auth.uid + "_" + request.resource.data.week
+        && request.resource.data.status == "pending";
+      // Vikka Team marks a claim sent (+ optional note) from the team dashboard; nothing else can change.
+      allow update: if isTeam()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "giftNote", "sentAt"])
+        && request.resource.data.status in ["pending", "sent"];
+      allow delete: if false;
+    }
+    // appConfig/gifts {message}  — public to signed-in users
+    // appConfig/team  {adminUids:[uid,...]} — only listed team members can even read it.
+    // appConfig/team is edited ONLY from the Firebase Console / Admin SDK (never from the app).
+    match /appConfig/gifts {
+      allow read: if isSignedIn();
+      // Only the Vikka Team can set the public gift message (team dashboard).
+      allow write: if isTeam()
+        && request.resource.data.keys().hasOnly(["message"])
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 300;
+    }
+    match /appConfig/team {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.adminUids;
+      allow write: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Team mock tests. Team members (appConfig/team) create/delete mocks.
+    // Students: read mock info, Join (own doc, only until it closes), read the
+    // paper only after joining AND once the test has opened, and submit ONE
+    // result (only inside the open window). joinCount / submitCount / agg
+    // are maintained server-side by Cloud Functions (functions/index.js).
+    // ---------------------------------------------------------------------
+    match /teamMocks/{mockId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isTeam();
+
+      match /joins/{uid} {
+        allow read: if isSelf(uid) || isTeam();
+        allow create: if isSelf(uid) && request.resource.data.uid == uid
+          && request.time.toMillis() <= get(/databases/$(database)/documents/teamMocks/$(mockId)).data.closesAt;
+        allow update, delete: if false;
+      }
+      match /results/{uid} {
+        allow read: if isSelf(uid) || isTeam();
+        allow create: if isSelf(uid) && request.resource.data.uid == uid
+          && exists(/databases/$(database)/documents/teamMocks/$(mockId)/joins/$(uid))
+          && request.time.toMillis() >= get(/databases/$(database)/documents/teamMocks/$(mockId)).data.opensAt
+          && request.time.toMillis() <= get(/databases/$(database)/documents/teamMocks/$(mockId)).data.closesAt + 120000;
+        allow update, delete: if false;
+      }
+      match /paper/{docId} {
+        allow read: if isTeam()
+          || (isSignedIn()
+              && exists(/databases/$(database)/documents/teamMocks/$(mockId)/joins/$(request.auth.uid))
+              && request.time.toMillis() >= get(/databases/$(database)/documents/teamMocks/$(mockId)).data.opensAt);
+        allow create, update, delete: if isTeam();
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
