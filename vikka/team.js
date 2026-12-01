@@ -58,7 +58,7 @@ function boot(user) {
     if (item.dataset.tab === "cable") loadCable();
     if (item.dataset.tab === "refer") loadRefer();
     if (item.dataset.tab === "help") loadHelp();
-    if (item.dataset.tab === "notice") { loadNotice(); loadGroupName(); loadQrLink(); loadBranding(); }
+    if (item.dataset.tab === "notice") { loadNotice(); loadGroupName(); loadQrLink(); }
   }));
   loadOverview(); loadUsers(true); loadRooms(true);
 }
@@ -370,60 +370,6 @@ async function loadHelp() {
     });
   } catch (e) { $("helpList").innerHTML = `<div class="empty-state">${escapeHtml(friendlyError(e))}</div>`; }
 }
-
-
-// ================= VIKKA STUDIES BRANDING =================
-let pendingBrandLogo = "";
-async function loadBranding() {
-  try {
-    const snap = await getDoc(doc(db, "appConfig", "branding"));
-    const logo = snap.exists() ? (snap.data().logoData || "") : "";
-    $("brandLogoPreview").src = logo || "../icon-192.png";
-  } catch (e) { showToast(friendlyError(e)); }
-}
-$("brandLogoFile").addEventListener("change", async () => {
-  const file = $("brandLogoFile").files?.[0];
-  if (!file) { pendingBrandLogo = ""; return; }
-  if (file.size > 5 * 1024 * 1024) { showToast("Logo file 5 MB se chhoti rakhein."); $("brandLogoFile").value = ""; return; }
-  if (!/^image\\/(png|jpeg|webp)$/.test(file.type)) { showToast("PNG, JPG ya WEBP image select karein."); $("brandLogoFile").value = ""; return; }
-  try {
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-    const image = await new Promise((resolve, reject) => {
-      const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = dataUrl;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = 512; canvas.height = 512;
-    const ctx = canvas.getContext("2d");
-    const scale = Math.min(512 / image.width, 512 / image.height);
-    const w = image.width * scale, h = image.height * scale;
-    ctx.clearRect(0, 0, 512, 512);
-    ctx.drawImage(image, (512 - w) / 2, (512 - h) / 2, w, h);
-    pendingBrandLogo = canvas.toDataURL("image/jpeg", 0.78);
-    $("brandLogoPreview").src = pendingBrandLogo;
-  } catch (e) { showToast("Image read nahi ho payi."); }
-});
-$("brandLogoSave").addEventListener("click", withLoading($("brandLogoSave"), async () => {
-  if (!pendingBrandLogo) return showToast("Pehle naya logo select karein.");
-  if (pendingBrandLogo.length > 850000) return showToast("Logo bahut bada hai. Chhoti/saaf image select karein.");
-  try {
-    await setDoc(doc(db, "appConfig", "branding"), { logoData: pendingBrandLogo, updatedAt: serverTimestamp() });
-    showToast("Logo save ho gaya. App refresh karne par update dikhega.");
-    pendingBrandLogo = ""; $("brandLogoFile").value = "";
-  } catch (e) { showToast(friendlyError(e)); }
-}));
-$("brandLogoReset").addEventListener("click", withLoading($("brandLogoReset"), async () => {
-  try {
-    await setDoc(doc(db, "appConfig", "branding"), { logoData: "", updatedAt: serverTimestamp() });
-    $("brandLogoPreview").src = "../icon-192.png";
-    pendingBrandLogo = ""; $("brandLogoFile").value = "";
-    showToast("Default Vikka logo restore ho gaya.");
-  } catch (e) { showToast(friendlyError(e)); }
-}));
 
 // ================= NOTICE =================
 async function loadNotice() {
