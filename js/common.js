@@ -127,6 +127,8 @@ let deferredInstallPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
+  window.dispatchEvent(new Event("pwa-installable"));
+  if (document.getElementById("installCard")) return;   // home page par bada card hai, floating button nahi
   if (sessionStorage.getItem("installPromptDismissed")) return;
   const btn = document.createElement("button");
   btn.textContent = "⬇️ Install App";
@@ -141,6 +143,18 @@ window.addEventListener("beforeinstallprompt", (e) => {
   };
   document.body.appendChild(btn);
 });
+
+// Home page ka "App install karo" card isse chalta hai.
+export const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+export const canPromptInstall = () => !!deferredInstallPrompt;
+export async function promptInstall() {
+  if (!deferredInstallPrompt) return false;
+  deferredInstallPrompt.prompt();
+  const r = await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  return r && r.outcome === "accepted";
+}
+window.addEventListener("appinstalled", () => { deferredInstallPrompt = null; window.dispatchEvent(new Event("pwa-installed")); });
 
 export function monthKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
