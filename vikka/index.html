@@ -191,6 +191,22 @@
 
     <!-- Notice -->
     <section id="tab-notice" class="hidden">
+      <div class="section-title" style="margin-top:0;">🎨 Vikka Studies Branding</div>
+      <div class="card">
+        <div class="person-meta" style="margin-bottom:10px;">App ka naam aur logo manage karein. Logo upload karne par website ke browser icon aur app ke andar branding update hogi.</div>
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;flex-wrap:wrap;">
+          <img id="brandLogoPreview" src="../icon-192.png" alt="Vikka Studies logo" style="width:88px;height:88px;object-fit:contain;border-radius:18px;background:#fff;">
+          <div style="flex:1;min-width:180px;">
+            <div class="person-name">Vikka Studies</div>
+            <div class="person-meta">Current app name</div>
+          </div>
+        </div>
+        <div class="field"><label>Naya logo upload karein (PNG/JPG, max 5 MB)</label><input type="file" id="brandLogoFile" accept="image/png,image/jpeg,image/webp"></div>
+        <button class="btn btn-primary" id="brandLogoSave">Logo save karo</button>
+        <button class="btn btn-outline" id="brandLogoReset" style="margin-top:8px;">Default Vikka logo restore karo</button>
+        <div class="person-meta" style="margin-top:8px;">Note: Installed app ka launcher icon badalne ke liye naya icon deploy karke app ko dobara install/update karna pad sakta hai.</div>
+      </div>
+
       <div class="section-title" style="margin-top:0;">💬 Chat group ka naam</div>
       <div class="card">
         <div class="field"><input type="text" id="groupNameInput" maxlength="40" placeholder="Mukharji Nagar"></div>
@@ -232,5 +248,6 @@
 </div>
 
 <script type="module" src="team.js"></script>
+<script type="module" src="../js/branding.js"></script>
 </body>
 </html>
