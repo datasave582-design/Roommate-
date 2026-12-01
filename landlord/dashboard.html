@@ -55,8 +55,6 @@
     <div style="display:flex;gap:10px;"><button class="icon-btn" id="helpBtn" title="Help / Shikayat">❓</button><button class="icon-btn" id="chatBtn" title="Mukharji Nagar chat" onclick="location.href='../chat/index.html'">💬</button><button class="icon-btn" id="logoutBtn">⏻</button></div>
   </div>
   <div class="app-body">
-    <div id="cableBanner"></div>
-    <div id="referCard"></div>
     <div id="adSlot" class="ad-slot hidden"></div>
     <div id="offBanner" class="card hidden" style="background:var(--orange-bg);color:var(--orange);font-weight:700;margin-bottom:14px;">
       ⏸️ Service abhi band hai — naye connections tab tak ruke hain jab tak Vikka Team ON nahi karti.
@@ -68,6 +66,12 @@
     <div class="section-title">Connected Rooms <span id="linkCount" class="person-meta"></span></div>
     <div id="linksList" class="card"></div>
     <div class="person-meta" style="margin-top:6px;">Room Admin ye code apne app me daal ke jab chahe connect ya disconnect kar sakta hai.</div>
+    <!-- Offers: sirf Home (Roommate) aur Studies "Mission" ke bilkul neeche dikhte hain (js/offers.js) -->
+    <div id="offerCards" class="offer-cards hidden">
+      <div class="section-title">🎁 Free rewards</div>
+      <div id="cableBanner"></div>
+      <div id="referCard"></div>
+    </div>
   </div>
 </div>
 
@@ -84,5 +88,6 @@
 
 <script type="module" src="dashboard.js"></script>
 <script type="module" src="../js/branding.js"></script>
+<script type="module" src="../js/offers.js"></script>
 </body>
 </html>
