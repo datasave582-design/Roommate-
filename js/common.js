@@ -34,6 +34,7 @@ export function showToast(msg) {
 
 // ---- Friendly error mapping (never expose raw Firebase errors) ----
 export function friendlyError(err) {
+  if (err && err.userMessage) return err.userMessage; // our own readable errors (e.g. wrong property code)
   const code = err && err.code ? err.code : "";
   const map = {
     "auth/invalid-email": "Please enter a valid email address.",
@@ -124,7 +125,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
   if (sessionStorage.getItem("installPromptDismissed")) return;
   const btn = document.createElement("button");
   btn.textContent = "⬇️ Install App";
-  btn.style.cssText = "position:fixed;left:16px;bottom:16px;z-index:90;background:#0F2A47;color:#fff;border:none;border-radius:24px;padding:11px 18px;font-weight:600;font-size:0.85rem;box-shadow:0 6px 16px rgba(0,0,0,0.25);";
+  btn.style.cssText = "position:fixed;left:16px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:90;background:#17163A;color:#fff;border:none;border-radius:24px;padding:12px 18px;font-weight:700;font-size:0.85rem;box-shadow:0 6px 16px rgba(0,0,0,0.25);";
   btn.onclick = async () => {
     btn.remove();
     if (!deferredInstallPrompt) return;

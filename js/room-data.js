@@ -1,15 +1,18 @@
 // room-data.js — shared Firestore logic for Room Admin + Roommate portals.
-// Balance model (matches spec §15 exactly):
-//   share(person) = sum of their shared-expense split allocations + personal expenses owned by them
-//   paid(person)  = sum of Payment records recorded against them
-//   balance(person) = paid - share   → positive = credit, negative = due, 0 = settled
+// Balance model (Splitwise-style):
+//   share(person)    = sum of their shared-expense split allocations + personal expenses owned by them
+//   spent(person)    = sum of expenses they actually paid (paidBy) out of pocket
+//   sent / received  = payments + settlements the person gave / got (payment.paidBy -> payment.paidTo)
+//   paid(person)     = spent + sent - received            ("bhara" — net money the person put in)
+//   balance(person)  = paid - share   → positive = credit (lena hai), negative = due (dena hai), 0 = settled
+// Sum of all balances in a room is always 0.
 import { db } from "./firebase-config.js";
 import {
   collection, doc, addDoc, updateDoc, getDoc, getDocs, setDoc, deleteField,
   query, where, orderBy, limit, startAfter, onSnapshot, serverTimestamp,
   runTransaction, writeBatch
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
-import { generateRoomCode } from "./common.js";
+import { generateRoomCode, monthKey } from "./common.js";
 
 export const DEFAULT_CATEGORIES = ["Food/Grocery","Electricity","Internet","Rent","Water","Cleaning","Household","Travel","Medicine","Other"];
 
@@ -82,7 +85,7 @@ export function listenRoom(roomId, cb) {
 }
 
 // ---------- Join requests ----------
-export async function requestJoinRoom(uid, code) {
+export async function requestJoinRoom(uid, code, profile = {}) {
   const codeSnap = await getDoc(doc(db, "roomCodes", code.trim().toUpperCase()));
   if (!codeSnap.exists()) throw { code: "not-found", message: "Invalid room code." };
   const roomId = codeSnap.data().roomId;
@@ -90,22 +93,24 @@ export async function requestJoinRoom(uid, code) {
     where("uid", "==", uid), where("roomId", "==", roomId), where("status", "==", "pending")));
   if (!existing.empty) return existing.docs[0].id;
   const ref = await addDoc(collection(db, "joinRequests"), {
-    uid, roomId, status: "pending", createdAt: serverTimestamp()
+    uid, roomId, status: "pending",
+    // Copied here so the Room Admin can see who is asking BEFORE approval
+    // (a pending user's own profile is not readable by the admin yet).
+    name: String(profile.name || "").slice(0, 80),
+    phone: String(profile.phone || "").slice(0, 15),
+    createdAt: serverTimestamp()
   });
   return ref.id;
 }
 
 export function listenPendingRequests(roomId, cb) {
   const q = query(collection(db, "joinRequests"), where("roomId", "==", roomId), where("status", "==", "pending"));
-  return onSnapshot(q, async (snap) => {
-    const reqs = [];
-    for (const d of snap.docs) {
+  return onSnapshot(q, (snap) => {
+    cb(snap.docs.map((d) => {
       const data = d.data();
-      const userSnap = await getDoc(doc(db, "users", data.uid));
-      reqs.push({ id: d.id, ...data, user: userSnap.exists() ? userSnap.data() : null });
-    }
-    cb(reqs);
-  });
+      return { id: d.id, ...data, user: { name: data.name || "New roommate", phone: data.phone || "" } };
+    }));
+  }, (err) => console.error("joinRequests listener:", err));
 }
 
 export async function approveJoinRequest(requestId, roomId, uid) {
@@ -126,14 +131,17 @@ export async function rejectJoinRequest(requestId) {
 export function listenMembers(roomId, cb) {
   const q = query(collection(db, "rooms", roomId, "members"), where("status", "in", ["active", "inactive"]));
   return onSnapshot(q, async (snap) => {
-    const members = [];
-    for (const d of snap.docs) {
+    const members = await Promise.all(snap.docs.map(async (d) => {
       const data = d.data();
-      const userSnap = await getDoc(doc(db, "users", data.uid));
-      members.push({ ...data, profile: userSnap.exists() ? userSnap.data() : { name: "Unknown" } });
-    }
+      let profile = { name: "Unknown" };
+      try {
+        const userSnap = await getDoc(doc(db, "users", data.uid));
+        if (userSnap.exists()) profile = userSnap.data();
+      } catch (e) { /* keep placeholder */ }
+      return { ...data, profile };
+    }));
     cb(members);
-  });
+  }, (err) => console.error("members listener:", err));
 }
 
 export async function setMemberStatus(roomId, uid, status) {
@@ -201,27 +209,49 @@ export function listenPayments(roomId, monthKey, cb) {
 }
 
 // ---------- Balance calculation (client-side, derived — never stored as editable) ----------
-export function computeBalances(members, expenses, payments) {
-  const balances = {};
-  members.forEach(m => { balances[m.uid] = { share: 0, paid: 0, name: m.profile.name }; });
+// payments:    {paidBy, paidTo?, amountPaise}. Old payments without paidTo are treated as
+//              "given to the Room Admin" (adminUid) — that's how they were used before.
+// settlements: {fromUid, toUid, amountPaise}  (already filtered to the month being shown)
+export function computeBalances(members, expenses, payments, settlements = [], adminUid = null) {
+  const b = {};
+  members.forEach(m => { b[m.uid] = { name: m.profile.name, share: 0, spent: 0, sent: 0, received: 0 }; });
 
   expenses.filter(e => !e.archived).forEach(e => {
+    if (b[e.paidBy]) b[e.paidBy].spent += e.amountPaise;      // jisne jeb se bhara, usko credit
     if (e.expenseType === "personal") {
-      const owner = e.personalOwner;
-      if (balances[owner]) balances[owner].share += e.amountPaise;
+      if (b[e.personalOwner]) b[e.personalOwner].share += e.amountPaise;
     } else {
-      (e.splits || []).forEach(s => {
-        if (balances[s.uid]) balances[s.uid].share += s.amountPaise;
-      });
+      (e.splits || []).forEach(s => { if (b[s.uid]) b[s.uid].share += s.amountPaise; });
     }
   });
   payments.forEach(p => {
-    if (balances[p.paidBy]) balances[p.paidBy].paid += p.amountPaise;
+    const to = p.paidTo || (p.paidBy !== adminUid ? adminUid : null);
+    if (b[p.paidBy]) b[p.paidBy].sent += p.amountPaise;
+    if (to && b[to]) b[to].received += p.amountPaise;
+  });
+  settlements.forEach(s => {
+    if (b[s.fromUid]) b[s.fromUid].sent += s.amountPaise;
+    if (b[s.toUid]) b[s.toUid].received += s.amountPaise;
   });
 
-  return Object.entries(balances).map(([uid, v]) => ({
-    uid, name: v.name, share: v.share, paid: v.paid, balance: v.paid - v.share
-  }));
+  return Object.entries(b).map(([uid, v]) => {
+    const paid = v.spent + v.sent - v.received;
+    return { uid, name: v.name, share: v.share, spent: v.spent, sent: v.sent, received: v.received, paid, balance: paid - v.share };
+  });
+}
+
+// Settlements are saved with a month; older ones without it fall back to their date.
+export function settlementsForMonth(list, mk) {
+  return list.filter(s => {
+    if (s.month) return s.month === mk;
+    const d = s.date?.toDate?.() || s.createdAt?.toDate?.() || new Date();
+    return monthKey(d) === mk;
+  });
+}
+
+// Total of all dues (what is still to be paid between roommates)
+export function totalDue(balanceList) {
+  return balanceList.reduce((s, b) => s + (b.balance < 0 ? -b.balance : 0), 0);
 }
 
 // Greedy debt-simplification: minimum transfers to settle all balances
@@ -252,7 +282,8 @@ export async function recordSettlement(roomId, actorUid, settlement) {
 }
 export function listenSettlements(roomId, cb) {
   const q = query(collection(db, "rooms", roomId, "settlements"), orderBy("createdAt", "desc"), limit(50));
-  return onSnapshot(q, (snap) => cb(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+  return onSnapshot(q, (snap) => cb(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (err) => console.error("settlements listener:", err));
 }
 
 // ---------- Notifications ----------

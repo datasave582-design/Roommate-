@@ -4,7 +4,7 @@ import {
   getAuth, setPersistence, browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
-  getFirestore, initializeFirestore, persistentLocalCache, persistentSingleTabManager
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { getAnalytics, isSupported } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-analytics.js";
 
@@ -30,9 +30,17 @@ export const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence).catch(() => {});
 
 // Offline-capable Firestore cache so PWA has "useful offline experience"
-export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentSingleTabManager({}) })
-});
+// Multi-tab manager: the old single-tab manager made the 2nd open tab fail with
+// "Failed to obtain exclusive access". If persistence is unsupported, fall back safely.
+export const db = (() => {
+  try {
+    return initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+    });
+  } catch (e) {
+    return getFirestore(app);
+  }
+})();
 
 export let analytics = null;
 isSupported().then((ok) => { if (ok) analytics = getAnalytics(app); }).catch(() => {});
