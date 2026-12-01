@@ -49,3 +49,17 @@
 .st-tool span{font-size:1.5rem}.st-tool b{font-size:.9rem}.st-tool small{font-size:.74rem;color:var(--text-dim);line-height:1.35}
 .st-tool:active{transform:scale(.98)}
 @media(min-width:700px){.st-tool-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Typing Speed Test */
+.tp-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;margin-bottom:12px;}
+.tp-stats div{background:#FBFAFF;border-radius:12px;padding:8px 4px;}
+.tp-stats small{display:block;font-size:.72rem;color:var(--text-dim);font-weight:700;}
+.tp-stats b{font-size:1.25rem;font-variant-numeric:tabular-nums;}
+.tp-box{position:relative;max-height:9.5em;overflow:hidden;line-height:1.9;font-size:1.05rem;padding:12px;border:1.5px solid var(--border);border-radius:12px;background:#fff;user-select:none;-webkit-user-select:none;cursor:text;}
+.tp-box.tp-hi{font-size:1.2rem;line-height:2.1;}
+.tp-w{padding:1px 3px;border-radius:5px;}
+.tp-w.cur{background:rgba(91,75,219,.18);outline:2px solid rgba(91,75,219,.35);}
+.tp-w.cur.warn{background:rgba(217,58,74,.16);outline-color:rgba(217,58,74,.5);}
+.tp-w.ok{color:var(--green);}
+.tp-w.bad{color:var(--red);text-decoration:line-through;}
+.tp-in{width:100%;margin-top:12px;padding:14px;font-size:1.1rem;border:2px solid var(--blue);border-radius:12px;box-sizing:border-box;}
