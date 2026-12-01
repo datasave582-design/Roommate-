@@ -4,6 +4,9 @@ import { ROOT_PATH } from "../js/firebase-config.js";
 import { requireAuth, logoutUser } from "../js/auth.js";
 import { escapeHtml, formatDate, showToast, friendlyError, withLoading, validateMobile } from "../js/common.js";
 import { mountAds } from "../js/ads.js";
+import { bindHelpButton } from "../js/support.js";
+import { mountCableBanner } from "../js/cable.js";
+import { mountReferCard } from "../js/refer.js";
 import { TYPE_LABEL, listenFeatures, createProperty, listenMyProperty, listenLinksForOwner } from "../js/property-data.js";
 
 const $ = (id) => document.getElementById(id);
@@ -16,11 +19,15 @@ requireAuth({
     user = u; profile = p;
     $("spPhone").value = p.phone || "";
     mountAds($("adSlot"), "landlord");
+    mountCableBanner($("cableBanner"), u, p);
+    mountReferCard($("referCard"), u, p);   // 5 dost refer = free cable
     listenFeatures((f) => { features = f; render(); });
     listenMyProperty(u.uid, (prop, err) => { property = prop; propErr = !!err; render(); });
     listenLinksForOwner(u.uid, (l) => { links = l; render(); });
   }
 });
+
+bindHelpButton($("helpBtn"), () => ({ user, profile }));
 
 function show(view) {
   $("loader").classList.add("hidden");
