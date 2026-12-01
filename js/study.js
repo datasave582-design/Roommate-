@@ -60,9 +60,9 @@ export function mountStudy(root, user) {
   const col = (n) => collection(db, "users", uid, n);
   const S = { study_goals: [], study_topics: [], study_tasks: [], study_notes: [], study_sessions: [], study_tests: [], study_mocks: [], study_qbank: [], study_joins: [] };
   let prefs = { morningTime: "06:30", reminders: true };
-  let tab = "today", openGoal = null, noteQ = "", quiz = null, aiBusy = false, coachText = "", claims = [], giftCfg = {}, papers = [], teamMocks = [], isTeam = false;
+  let tab = "today", dailyAffair = null, affairLoading = true, openGoal = null, noteQ = "", quiz = null, aiBusy = false, coachText = "", claims = [], giftCfg = {}, papers = [], teamMocks = [], isTeam = false;
   const qbOpen = new Set();
-  const tm = { total: 1500, left: 1500, running: false, endAt: 0, id: null, subject: "General" };
+  const tm = { total: 1500, left: 1500, running: false, endAt: 0, id: null, subject: "General", nextCheckAt: 0, checks: 0 };
 
   root.innerHTML = `<div class="st-tabs" id="stTabs"></div><div id="stBody"></div>`;
   const body = root.querySelector("#stBody");
@@ -85,6 +85,7 @@ export function mountStudy(root, user) {
     queueRender();
   }, () => {}));
   onSnapshot(doc(db, "users", uid, "study_prefs", "main"), (s) => { if (s.exists()) prefs = { ...prefs, ...s.data() }; queueRender(); }, () => {});
+  onSnapshot(doc(db, "dailyAffairs", "latest"), (s) => { dailyAffair = s.exists() ? s.data() : null; affairLoading = false; queueRender(); }, () => { affairLoading = false; queueRender(); });
 
   const add = (n, data) => addDoc(col(n), { ...data, createdAt: serverTimestamp() });
   const upd = (n, id, data) => updateDoc(doc(db, "users", uid, n, id), data);
@@ -151,40 +152,57 @@ export function mountStudy(root, user) {
 
   // ---------- views ----------
   function render() {
-    root.querySelector("#stTabs").innerHTML = [["today", "🌅 Aaj"], ["goals", "🎯 Goals"], ["focus", "⏱️ Focus"], ["practice", "🧠 Practice"], ["notes", "📝 Notes"], ["progress", "📈 Progress"]]
-      .map(([k, l]) => `<div class="chip ${tab === k ? "active" : ""}" data-act="tab" data-v="${k}">${l}</div>`).join("");
-    body.innerHTML = { today: vToday, goals: vGoals, focus: vFocus, practice: vPractice, notes: vNotes, progress: vProgress }[tab]();
+    const tabs = [
+      ["today", "🏠 Mission"], ["affairs", "📰 Current Affairs"],
+      ["goals", "🎯 Goals"], ["timetable", "📅 Timetable"],
+      ["focus", "⏱️ Focus"], ["notes", "📝 Notes"],
+      ["tools", "🛠️ Student Tools"], ["progress", "📊 Progress"]
+    ];
+    root.querySelector("#stTabs").innerHTML = tabs.map(([k,l]) => `<div class="chip ${tab===k?"active":""}" data-act="tab" data-v="${k}">${l}</div>`).join("");
+    const views = {today:vToday, affairs:vAffairs, goals:vGoals, timetable:vTimetable, focus:vFocus, tools:vTools, notes:vNotes, progress:vProgress};
+    body.innerHTML = (views[tab] || vToday)();
     if (tab === "focus") tick();
-    if (openGoal) { const s = document.querySelector("#stSheet .sheet"); if (s) s.innerHTML = goalSheet(openGoal); }
+    if (openGoal) { const sh = document.querySelector("#stSheet .sheet"); if (sh) sh.innerHTML = goalSheet(openGoal); }
+  }
+  function vAffairs() {
+    if (affairLoading) return `<div class="card">📰 Aaj ki Current Affairs load ho rahi hai…</div>`;
+    if (!dailyAffair) return `<div class="card"><h3>📰 Daily Current Affairs</h3><p class="person-meta">Vikka Team ki aaj ki post abhi publish nahi hui hai.</p></div>`;
+    const d = dailyAffair.date || "";
+    return `<div class="card"><div class="person-meta">${esc(d)} · Vikka Team</div><h2>${esc(dailyAffair.title || "Daily Current Affairs")}</h2><div style="white-space:pre-wrap;line-height:1.65">${esc(dailyAffair.body || "")}</div>${dailyAffair.source ? `<p class="person-meta">Source: ${esc(dailyAffair.source)}</p>` : ""}</div>`;
   }
 
   function vToday() {
-    const today = ds(), tasks = S.study_tasks.filter((t) => t.date === today).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
-    const done = tasks.filter((t) => t.done).length, pct = tasks.length ? Math.round(100 * done / tasks.length) : 0;
-    const h = new Date().getHours(), greet = h < 12 ? "Good Morning" : h < 17 ? "Good Afternoon" : "Good Evening";
-    const [q, tag] = quoteOfDay();
-    const g = S.study_goals.filter((x) => x.targetDate).sort((a, b) => a.targetDate.localeCompare(b.targetDate))[0];
-    const left = g ? Math.ceil((new Date(g.targetDate) - new Date(today)) / 864e5) : null;
-    return `
-    <div class="st-morning"><div class="hi">${greet}, ${esc(user.displayName || "Topper")} 👋</div><div class="q">“${esc(q)}”</div><div class="a">— ${tag}</div></div>
-    ${focusCard()}${alertsHtml()}${teamBanner()}${giftBanner()}${levelCard()}
-    <div class="stat-grid">
-      <div class="stat-card"><div class="label">🔥 Streak</div><div class="value">${streak()} din</div></div>
-      <div class="stat-card"><div class="label">Aaj ki padhai</div><div class="value">${fmtMin(minsOn(today))}</div></div>
-      ${g ? `<div class="stat-card wide"><div class="label">🎯 ${esc(g.exam)} · ${esc(g.title)}</div><div class="value">${left > 0 ? left + " din baaki" : left === 0 ? "Aaj exam hai! 💪" : "Date nikal gayi"}</div></div>` : ""}
-    </div>
-    <div class="card"><div class="st-row"><div class="st-ring" style="--p:${pct}"><span>${pct}%</span></div>
-      <div style="flex:1"><div style="font-weight:700">Aaj ke tasks</div><div class="person-meta">${done}/${tasks.length} complete${g && g.dailyHours ? ` · Target ${g.dailyHours}h/din` : ""}</div></div>
-      <button class="btn btn-primary" style="width:auto;padding:10px 14px" data-act="taskAdd">+ Task</button></div></div>
-    <div class="card">${tasks.length ? tasks.map(taskRow).join("") : `<div class="empty-state" style="padding:24px"><div class="emoji">📌</div>Aaj ka koi task nahi. "+ Task" dabake plan banao.</div>`}</div>
-    <div class="card"><div style="font-weight:700;margin-bottom:8px">⏰ Reminders</div>
-      <div class="field"><label>Subah ki motivation ka time</label><input type="time" id="stMorn" value="${prefs.morningTime}"></div>
-      <button class="btn btn-outline" data-act="notifOn">🔔 Notifications ON karo</button>
-      <div class="person-meta" style="margin-top:8px">Reminder tab chalte hain jab app khula ho / install ho (background push Phase 2 me).</div></div>`;
+    const today=ds(), tasks=S.study_tasks.filter(t=>t.date===today).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
+    const done=tasks.filter(t=>t.done).length, pct=tasks.length?Math.round(done*100/tasks.length):0;
+    const h=new Date().getHours(), greet=h<12?"Good Morning":h<17?"Good Afternoon":"Good Evening";
+    const [q,tag]=quoteOfDay();
+    return `<div class="st-morning"><div class="hi">${greet}, ${esc(user.displayName||"Student")} 👋</div><div class="q">“${esc(q)}”</div><div class="a">— ${tag}</div></div>
+      <div class="stat-grid"><div class="stat-card"><div class="label">🔥 Study Streak</div><div class="value">${streak()} din</div></div><div class="stat-card"><div class="label">Aaj ka Focus</div><div class="value">${fmtMin(minsOn(today))}</div></div></div>
+      <div class="card"><div class="st-row"><div class="st-ring" style="--p:${pct}"><span>${pct}%</span></div><div style="flex:1"><b>Daily Study Mission</b><div class="person-meta">${done}/${tasks.length} missions complete</div></div><button class="btn btn-primary" style="width:auto;padding:10px 14px" data-act="taskAdd">+ Mission</button></div></div>
+      <div class="card">${tasks.length?tasks.map(taskRow).join(""):`<div class="empty-state" style="padding:20px"><div class="emoji">🎯</div>Aaj ka mission add karein.</div>`}</div>
+      <div class="card"><b>📰 Aaj ki Current Affairs</b><p class="person-meta">Vikka Team ki daily post padhne ke liye Current Affairs tab kholen.</p><button class="btn btn-outline" data-act="tab" data-v="affairs">Current Affairs padhein</button></div>
+      <div class="card"><b>🔄 Revision Reminder</b><p class="person-meta">Revision ke liye alag mission banayein aur time set karein, reminder usi schedule ke mutabik aayega.</p><button class="btn btn-outline" data-act="taskAdd">+ Revision Mission</button></div>
+      <div class="card"><b>📅 My Study Timetable</b><p class="person-meta">Agle 7 din ke study missions aur unka time dekhein.</p><button class="btn btn-outline" data-act="tab" data-v="timetable">Timetable kholen</button></div>
+      <div class="card"><b>⏱️ Focus Timer</b><p class="person-meta">25 minute focus session shuru karein.</p><button class="btn btn-outline" data-act="tab" data-v="focus">Focus Timer kholen</button></div>`;
   }
+
   const taskRow = (t) => `<div class="st-task"><button class="st-check ${t.done ? "on" : ""}" data-act="taskDone" data-id="${t.id}">${t.done ? "✓" : ""}</button>
     <div><div class="t ${t.done ? "done" : ""}">${esc(t.title)}</div><div class="m">${t.time ? "🕐 " + fmt12(t.time) + " · " : ""}${t.mins || 30} min · ${esc(t.subject || "General")}</div></div>
     <button class="st-x" data-act="taskDel" data-id="${t.id}">✕</button></div>`;
+
+  // Weekly timetable uses the same saved study missions, so no duplicate schedule data is created.
+  function vTimetable() {
+    const days = [...Array(7)].map((_, i) => ds(addDays(i)));
+    return `<div class="card"><div style="font-weight:800">📅 My Study Timetable</div>
+      <div class="person-meta">Apne daily missions ko time ke hisaab se yahan dekhein. Naya schedule banane ke liye Mission tab se task add karein.</div></div>` +
+      days.map((date) => {
+        const items = S.study_tasks.filter(t => t.date === date).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
+        const label = date === ds() ? "Aaj" : new Date(date+"T00:00:00").toLocaleDateString("hi-IN",{weekday:"long",day:"numeric",month:"short"});
+        return `<div class="card"><div class="row"><b>${label}</b><span class="pill pill-gray">${items.length} tasks</span></div>
+          ${items.length ? items.map(taskRow).join("") : `<div class="person-meta" style="padding:8px 0">Is din ka timetable abhi khali hai.</div>`}
+        </div>`;
+      }).join("");
+  }
 
   function vGoals() {
     const list = S.study_goals.map((g) => {
@@ -211,7 +229,7 @@ export function mountStudy(root, user) {
     <div class="chip-group">${[25, 45, 60, 90].map((m) => `<div class="chip ${tm.total === m * 60 ? "active" : ""}" data-act="tmPreset" data-v="${m}">${m} min</div>`).join("")}</div>
     <div class="st-timer" id="fcTime">25:00</div>
     <div class="st-btns"><button class="btn btn-primary" data-act="${tm.running ? "tmPause" : "tmStart"}">${tm.running ? "⏸ Pause" : "▶ Start"}</button><button class="btn btn-outline" data-act="tmSave">✔ Stop & Save</button></div>
-    <div class="person-meta" style="margin-top:10px;text-align:center">Timer chalte waqt phone door rakho. Complete hone par time apne aap save hoga.</div></div>
+    <div class="person-meta" style="margin-top:10px;text-align:center">Screen lock ya app background hone par bhi timer ko pause nahi kiya jayega.</div></div>
     <div class="card"><div style="font-weight:700;margin-bottom:6px">Aaj ke sessions</div>${S.study_sessions.filter((x) => x.date === ds()).map((x) => `<div class="person-row"><div class="person-name">${esc(x.subject)}</div><span class="pill pill-green">${fmtMin(x.mins)}</span></div>`).join("") || '<div class="person-meta">Abhi koi session nahi.</div>'}</div>`;
   }
   function tick() {
@@ -233,6 +251,18 @@ export function mountStudy(root, user) {
     const q = noteQ.toLowerCase();
     const l = S.study_notes.filter((n) => !q || (n.title + n.body + n.subject).toLowerCase().includes(q)).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
     return l.map((n) => `<div class="st-note" data-act="noteEdit" data-id="${n.id}"><div class="row"><div style="font-weight:600">${n.pinned ? "📌 " : ""}${esc(n.title)}</div><span class="pill pill-gray">${esc(n.subject || "General")}</span></div><div class="b">${esc(n.body)}</div></div>`).join("") || `<div class="empty-state" style="padding:24px"><div class="emoji">📝</div>Koi note nahi mila.</div>`;
+  }
+
+  function vTools() {
+    return `<div class="card"><div style="font-weight:800;font-size:1.05rem">🧰 Vikka Tools</div><div class="person-meta" style="margin:5px 0 12px">PDF, photo aur exam preparation ke useful tools. Files browser me process hoti hain; server par upload nahi hoti.</div>
+      <div class="st-tool-grid">
+        <a class="st-tool" href="${ROOT_PATH}tools/index.html#pdf"><span>📄</span><b>PDF Tools</b><small>Merge, Split, Image to PDF</small></a>
+        <a class="st-tool" href="${ROOT_PATH}tools/index.html#image"><span>🖼️</span><b>Image Resize</b><small>Resize, compress, JPG / PNG</small></a>
+        <a class="st-tool" href="${ROOT_PATH}tools/index.html#exam"><span>🪪</span><b>Exam Photo</b><small>Photo / signature KB set karein</small></a>
+        <a class="st-tool" href="${ROOT_PATH}tools/index.html#calculators"><span>🧮</span><b>Quick Calculators</b><small>Age, percentage, marks</small></a>
+      </div>
+      <div class="person-meta" style="margin-top:12px">Privacy: selected files aapke device par hi process hoti hain. PDF merge/split ke liye pehli baar internet connection par library load ho sakti hai.</div>
+    </div>`;
   }
 
   function vProgress() {
@@ -752,7 +782,7 @@ export function mountStudy(root, user) {
         }, 500);
         render();
       }
-      else if (a === "tmPause") { tmStop(); render(); }
+      else if (a === "tmPause") { tm.left = Math.max(0, Math.ceil((tm.endAt - Date.now()) / 1000)); tmStop(); render(); }
       else if (a === "tmSave") {
         const el2 = Math.floor((tm.total - tm.left) / 60); tmStop(); tm.left = tm.total; await tmLog(el2); render();
       }
