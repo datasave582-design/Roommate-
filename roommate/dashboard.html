@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Roommate — The Roommate</title>
 <link rel="manifest" href="../manifest.json">
-<meta name="theme-color" content="#0F2A47">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="theme-color" content="#17163A">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/study.css">
 </head>
 <body>
 <div id="loader" class="center-loader"><div class="dim-spinner"></div></div>
@@ -22,6 +25,7 @@
       <div class="field"><label>Room Code</label><input type="text" id="joinCode" placeholder="RM-XXXXX" style="text-transform:uppercase;" required></div>
       <button type="submit" id="joinBtn" class="btn btn-primary">Request to Join</button>
     </form>
+    <button type="button" class="btn btn-outline" id="studyOnlyBtn" style="margin-top:12px;">📚 Studies me wapas jao</button>
   </div>
 </div>
 
@@ -30,6 +34,17 @@
     <div style="font-size:2.4rem;margin-bottom:10px;">⏳</div>
     <h2>Request Sent</h2>
     <p class="auth-sub">Waiting for your Room Admin to approve your request. This page will update automatically once approved.</p>
+    <button type="button" class="btn btn-outline" id="studyOnlyBtn2" style="margin-top:12px;">📚 Sirf Studies use karo (bina room ke)</button>
+  </div>
+</div>
+
+<div id="removedOverlay" class="auth-wrap hidden">
+  <div class="auth-card" style="text-align:center;">
+    <div style="font-size:2.4rem;margin-bottom:10px;">🚪</div>
+    <h2>Aapko room se hata diya gaya hai</h2>
+    <p class="auth-sub">Ab is room ka hisaab dikhai nahi dega. Galti se hua ho to Room Admin se baat karein.</p>
+    <button class="btn btn-primary" id="leaveRoomBtn" style="margin-bottom:10px;">🔑 Naye room me join karo</button>
+    <button class="btn btn-outline" id="removedLogoutBtn">Logout</button>
   </div>
 </div>
 
@@ -38,22 +53,29 @@
   <div class="app-header">
     <div><div class="greet" id="greetText">Hello 👋</div><div class="room-name" id="roomNameText">—</div></div>
     <div style="display:flex;gap:10px;">
+      <span class="pts-chip hidden" id="ptsChip"></span>
+      <button class="icon-btn" id="chatBtn" title="Mukharji Nagar chat" onclick="location.href='../chat/index.html'">💬</button>
       <button class="icon-btn" id="notifBtn">🔔<span id="notifDot" class="badge-dot hidden"></span></button>
       <button class="icon-btn" id="logoutBtn">⏻</button>
     </div>
   </div>
 
   <div class="app-body">
+    <div class="mode-switch" role="tablist" aria-label="Section">
+      <button type="button" data-mode="room" class="active">🏠 Roommate</button>
+      <button type="button" data-mode="study">📚 Studies</button>
+    </div>
+    <div id="adSlot" class="ad-slot hidden"></div>
     <section id="tab-home">
       <div class="card" style="text-align:center;padding:22px;margin-bottom:16px;">
-        <div style="font-size:0.82rem;color:var(--text-dim);font-weight:600;margin-bottom:6px;">YOUR BALANCE</div>
-        <div id="myBalance" style="font-size:2rem;font-weight:700;">₹0</div>
+        <div style="font-size:0.88rem;color:var(--text-dim);font-weight:700;margin-bottom:6px;">Your balance</div>
+        <div id="myBalance" style="font-size:2.2rem;font-weight:800;letter-spacing:-0.02em;">₹0</div>
       </div>
       <div class="stat-grid">
         <div class="stat-card"><div class="label">Your Share</div><div class="value" id="statShare">₹0</div></div>
-        <div class="stat-card"><div class="label">Your Payments</div><div class="value" id="statMyPaid">₹0</div></div>
+        <div class="stat-card"><div class="label">Aapne Bhara</div><div class="value" id="statMyPaid">₹0</div></div>
         <div class="stat-card"><div class="label">Room Expenses</div><div class="value" id="statRoomExp">₹0</div></div>
-        <div class="stat-card"><div class="label">Pending</div><div class="value" id="statRoomPending">₹0</div></div>
+        <div class="stat-card"><div class="label">Room Pending</div><div class="value" id="statRoomPending">₹0</div></div>
       </div>
       <div class="section-title">Recent Expenses</div>
       <div id="recentExpenses" class="card"></div>
@@ -61,7 +83,7 @@
 
     <section id="tab-expenses" class="hidden">
       <div class="row" style="margin-bottom:12px;">
-        <select id="expMonthSelect" style="border:1.5px solid var(--border);border-radius:10px;padding:8px 10px;background:#fff;width:100%;"></select>
+        <select id="expMonthSelect" class="select-fill"></select>
       </div>
       <div id="expensesList" class="card"></div>
     </section>
@@ -69,9 +91,13 @@
     <section id="tab-balance" class="hidden">
       <div class="section-title" style="margin-top:0;">Room Balances</div>
       <div id="balanceList" class="card"></div>
+      <div class="section-title">💸 Kisko kitna dena hai</div>
+      <div id="settlementsList" class="card"></div>
       <div class="section-title">🏠 Rent Info</div>
       <div id="rentInfo" class="card"></div>
     </section>
+
+    <section id="tab-study" class="hidden"></section>
 
     <section id="tab-profile" class="hidden">
       <div class="card" id="profileCard"></div>
