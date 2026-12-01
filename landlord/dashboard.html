@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>PG / Hostel / Makan Malik — The Roommate</title>
+<link rel="manifest" href="../manifest.json">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="theme-color" content="#17163A">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+<style>.bottom-nav{display:none !important;}</style>
+</head>
+<body>
+<div id="loader" class="center-loader"><div class="dim-spinner"></div></div>
+
+<!-- ===== Feature is OFF ===== -->
+<div id="view-off" class="auth-wrap hidden">
+  <div class="auth-card" style="text-align:center;">
+    <div style="font-size:2.4rem;margin-bottom:10px;">⏸️</div>
+    <h2>Ye service abhi band hai</h2>
+    <p class="auth-sub">PG / Hostel / Makan Malik section abhi chalu nahi hai. Vikka Team jab ON karegi tab yahan se use kar paoge.</p>
+    <button class="btn btn-outline" id="offLogout">Logout</button>
+  </div>
+</div>
+
+<!-- ===== Property setup (first time) ===== -->
+<div id="setupOverlay" class="overlay center hidden">
+  <div class="sheet">
+    <div class="sheet-title">🏘️ Apna PG / Hostel / Makaan register karo</div>
+    <form id="setupForm">
+      <div class="field"><label>Aap kya hain?</label>
+        <div class="chip-group" id="typeChips">
+          <div class="chip active" data-type="pg">PG</div>
+          <div class="chip" data-type="hostel">Hostel</div>
+          <div class="chip" data-type="landlord">Makan Malik</div>
+        </div>
+      </div>
+      <div class="field"><label>Naam (PG / Hostel / Makaan)</label><input type="text" id="spName" required maxlength="80" placeholder="e.g. Shree Ram PG"></div>
+      <div class="field"><label>Contact Mobile</label><input type="tel" id="spPhone" required maxlength="10"></div>
+      <div class="field"><label>Address</label><input type="text" id="spAddress" required maxlength="160"></div>
+      <div class="field"><label>City</label><input type="text" id="spCity" required maxlength="60"></div>
+      <div class="field"><label>Total rooms / beds (optional)</label><input type="number" id="spRooms" min="0" step="1"></div>
+      <button type="submit" id="spBtn" class="btn btn-primary">Register karo</button>
+    </form>
+    <button type="button" class="btn btn-outline" id="setupLogout" style="margin-top:12px;">Logout</button>
+  </div>
+</div>
+
+<!-- ===== App ===== -->
+<div id="app" class="app hidden">
+  <div class="app-header">
+    <div><div class="greet" id="greetText">Hello 👋</div><div class="room-name" id="propNameText">—</div></div>
+    <div style="display:flex;gap:10px;"><button class="icon-btn" id="chatBtn" title="Mukharji Nagar chat" onclick="location.href='../chat/index.html'">💬</button><button class="icon-btn" id="logoutBtn">⏻</button></div>
+  </div>
+  <div class="app-body">
+    <div id="adSlot" class="ad-slot hidden"></div>
+    <div id="offBanner" class="card hidden" style="background:var(--orange-bg);color:var(--orange);font-weight:700;margin-bottom:14px;">
+      ⏸️ Service abhi band hai — naye connections tab tak ruke hain jab tak Vikka Team ON nahi karti.
+    </div>
+
+    <div class="row" style="margin-bottom:6px;"><h3>Aapka Code</h3><span class="pill pill-gray" id="typePill"></span></div>
+    <div id="codeBox" class="card"></div>
+
+    <div class="section-title">Connected Rooms <span id="linkCount" class="person-meta"></span></div>
+    <div id="linksList" class="card"></div>
+    <div class="person-meta" style="margin-top:6px;">Room Admin ye code apne app me daal ke jab chahe connect ya disconnect kar sakta hai.</div>
+  </div>
+</div>
+
+<div id="confirmOverlay" class="overlay center hidden">
+  <div class="sheet" style="max-width:340px;">
+    <div class="sheet-title">Log out?</div>
+    <p style="color:var(--text-dim);font-size:0.88rem;margin-bottom:18px;">Dobara login karna padega.</p>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-outline" id="confirmCancel">Cancel</button>
+      <button class="btn btn-danger" id="confirmOk">Logout</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="dashboard.js"></script>
+</body>
+</html>
