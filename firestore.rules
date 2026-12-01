@@ -673,6 +673,12 @@ service cloud.firestore {
       allow delete: if isTeam();
     }
 
+    // AI mock test slot (sirf Cloud Function likhta hai; student apna dekh sakta hai)
+    match /aiMockState/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

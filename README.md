@@ -161,7 +161,7 @@ Claude API ki key browser me kabhi nahi jaati — Firebase Cloud Function (`func
 4. `firebase deploy --only functions,firestore:rules,hosting`
 Limit: har student ko roz 3 AI calls aur sab milakar roz 150 (functions/index.js ya Firestore appConfig/ai {perUser, globalDaily}).
 
-Naya: Focus Score + drift alerts, Levels/XP + Weekly Champion badge, 15-din mock test, PYQ-style practice, Question Bank (galat sawal auto-save), AI Mentor.
+Naya: Focus Score + drift alerts, Levels/XP + Weekly Champion badge, 7-din AI mock test, PYQ-style practice, Question Bank (galat sawal auto-save). (AI Mentor hata diya.)
 
 ## 🎁 Team gifts & 📂 Private old papers
 - **Gifts**: Weekly Champion hafte par student "Claim" dabata hai → `giftClaims/{uid_weekStart}` (status "pending"). Team Firebase Console me claims dekhe, `status: "sent"` aur optional `giftNote` likhe (student ko app me dikhta hai). Sabko dikhne wala message: document `appConfig/gifts` → `{ message: "..." }`. Team ka naam `TEAM` constant (js/study.js) me badlo. Note: Champion status client par calculate hota hai, isliye gift dene se pehle claim verify karo.

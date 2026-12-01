@@ -40,7 +40,7 @@ const SHELL_FILES = [
   "vikka/team.js",
   "js/study.js",
   "js/study-ai.js",
-  "js/study-papers.js",
+  "js/study-docs.js",
   "admin/dashboard.html",
   "admin/dashboard.js",
   "roommate/dashboard.html",

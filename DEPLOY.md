@@ -7,11 +7,15 @@ firebase login
 firebase use roommate-b1018
 cd functions && npm install && cd ..
 firebase functions:secrets:set ANTHROPIC_API_KEY      # apni Claude API key paste karo
-firebase deploy --only firestore:rules,firestore:indexes,functions,hosting
+firebase deploy --only firestore:rules,firestore:indexes,functions,storage,hosting
 ```
-- AI features (mock test, PYQ, AI mentor) ke liye Firebase project **Blaze plan** par hona chahiye.
+- AI features (7-din mock test, PYQ practice) ke liye Firebase project **Blaze plan** par hona chahiye.
 - `functions/index.js` me `REGION = "us-central1"` hai. Agar aapka Firestore Mumbai (`asia-south1`) me hai to usko badal kar dobara deploy karo.
 - AI kharch: har student roz 3 AI calls tak, sab milakar roz 150 tak (ab 3 per student aur 150 total roz). Badalna ho to Firestore `appConfig/ai` me `perUser` aur `globalDaily` (numbers) daalo; 0 = AI band.
+
+- **AI mock test**: goal set hone ke 7 din baad, phir har 7 din me ek (server `aiMockState/{uid}` me slot rakhta hai). AI mentor hata diya gaya hai.
+- **Mera Course (file upload)**: Firebase Console → Storage → "Get started" ek baar karo, phir `storage.rules` deploy hota hai (`--only storage`). Har student ki max 10 files, 5 MB each, sirf wahi dekh sakta hai.
+- **AI na chale to**: Firebase Console → Functions → Logs me `claude API error` dekho (key galat / credit khatam / model).
 
 ## 2. Firebase Console me
 - Authentication → Sign-in method → **Google → Enable**.
