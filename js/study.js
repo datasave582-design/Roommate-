@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { showToast, escapeHtml as esc } from "./common.js";
 import { askAI } from "./study-ai.js";
-import { openPapers, keepSafe } from "./study-papers.js";
+import { uploadStudyDoc, openStudyDoc, deleteStudyDoc, fmtSize, DOC_MAX_MB, DOC_MAX_FILES, DOC_ACCEPT } from "./study-docs.js";
 
 const TEAM = "Vikka"; // gift team name shown to students
 
@@ -58,14 +58,17 @@ const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
 export function mountStudy(root, user) {
   const uid = user.uid;
   const col = (n) => collection(db, "users", uid, n);
-  const S = { study_goals: [], study_topics: [], study_tasks: [], study_notes: [], study_sessions: [], study_tests: [], study_mocks: [], study_qbank: [], study_joins: [] };
+  const S = { study_goals: [], study_topics: [], study_tasks: [], study_notes: [], study_sessions: [], study_tests: [], study_mocks: [], study_qbank: [], study_joins: [], study_docs: [] };
   let prefs = { morningTime: "06:30", reminders: true };
-  let tab = "today", dailyAffair = null, affairLoading = true, openGoal = null, noteQ = "", quiz = null, aiBusy = false, coachText = "", claims = [], giftCfg = {}, papers = [], teamMocks = [], isTeam = false;
+  let tab = "today", dailyAffair = null, affairLoading = true, openGoal = null, noteQ = "", quiz = null, aiBusy = false, claims = [], giftCfg = {}, teamMocks = [], isTeam = false;
   const qbOpen = new Set();
   const tm = { total: 1500, left: 1500, running: false, endAt: 0, id: null, subject: "General", nextCheckAt: 0, checks: 0 };
 
   root.innerHTML = `<div class="st-tabs" id="stTabs"></div><div id="stBody"></div>`;
   const body = root.querySelector("#stBody");
+
+  let aiMock = null, pendingFile = null;
+  const loadAiMock = () => getDoc(doc(db, "aiMockState", uid)).then((x) => { aiMock = x.exists() ? x.data() : null; queueRender(); }).catch(() => {});
 
   // ---------- live data ----------
   // ~14 listeners fire at load; re-rendering on each one made the screen flicker and
@@ -154,12 +157,12 @@ export function mountStudy(root, user) {
   function render() {
     const tabs = [
       ["today", "🏠 Mission"], ["affairs", "📰 Current Affairs"],
-      ["goals", "🎯 Goals"], ["timetable", "📅 Timetable"],
-      ["focus", "⏱️ Focus"], ["practice", "🧠 Practice"], ["notes", "📝 Notes"],
+      ["goals", "🎯 Goals"],
+      ["focus", "⏱️ Focus"], ["practice", "🧠 Practice"], ["notes", "📝 Notes"], ["course", "📎 Mera Course"],
       ["tools", "🛠️ Student Tools"], ["progress", "📊 Progress"]
     ];
     root.querySelector("#stTabs").innerHTML = tabs.map(([k,l]) => `<div class="chip ${tab===k?"active":""}" data-act="tab" data-v="${k}">${l}</div>`).join("");
-    const views = {today:vToday, affairs:vAffairs, goals:vGoals, timetable:vTimetable, focus:vFocus, practice:vPractice, tools:vTools, notes:vNotes, progress:vProgress};
+    const views = {today:vToday, affairs:vAffairs, goals:vGoals, focus:vFocus, practice:vPractice, tools:vTools, notes:vNotes, course:vCourse, progress:vProgress};
     body.innerHTML = (views[tab] || vToday)();
     document.dispatchEvent(new CustomEvent("vikka:studytab", { detail: tab }));
     { // Home ke upar dikhne wala goal card (js/offers.js) — nazdeeki upcoming exam wala goal
@@ -193,27 +196,12 @@ export function mountStudy(root, user) {
         <button class="btn btn-outline" data-act="notifOn">🔔 Notifications ON karo</button>
         <div class="person-meta" style="margin-top:8px">Mission ke time par reminder tab aata hai jab app khula ho ya install ho.</div></div>
       <div class="card"><b>🔄 Revision Reminder</b><p class="person-meta">Revision ke liye alag mission banayein aur time set karein, reminder usi schedule ke mutabik aayega.</p><button class="btn btn-outline" data-act="taskAdd">+ Revision Mission</button></div>
-      <div class="card"><b>📅 My Study Timetable</b><p class="person-meta">Agle 7 din ke study missions aur unka time dekhein.</p><button class="btn btn-outline" data-act="tab" data-v="timetable">Timetable kholen</button></div>
       <div class="card"><b>⏱️ Focus Timer</b><p class="person-meta">25 minute focus session shuru karein.</p><button class="btn btn-outline" data-act="tab" data-v="focus">Focus Timer kholen</button></div>`;
   }
 
   const taskRow = (t) => `<div class="st-task"><button class="st-check ${t.done ? "on" : ""}" data-act="taskDone" data-id="${t.id}">${t.done ? "✓" : ""}</button>
     <div><div class="t ${t.done ? "done" : ""}">${esc(t.title)}</div><div class="m">${t.time ? "🕐 " + fmt12(t.time) + " · " : ""}${t.mins || 30} min · ${esc(t.subject || "General")}</div></div>
     <button class="st-x" data-act="taskDel" data-id="${t.id}">✕</button></div>`;
-
-  // Weekly timetable uses the same saved study missions, so no duplicate schedule data is created.
-  function vTimetable() {
-    const days = [...Array(7)].map((_, i) => ds(addDays(i)));
-    return `<div class="card"><div style="font-weight:800">📅 My Study Timetable</div>
-      <div class="person-meta">Apne daily missions ko time ke hisaab se yahan dekhein. Naya schedule banane ke liye Mission tab se task add karein.</div></div>` +
-      days.map((date) => {
-        const items = S.study_tasks.filter(t => t.date === date).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
-        const label = date === ds() ? "Aaj" : new Date(date+"T00:00:00").toLocaleDateString("hi-IN",{weekday:"long",day:"numeric",month:"short"});
-        return `<div class="card"><div class="row"><b>${label}</b><span class="pill pill-gray">${items.length} tasks</span></div>
-          ${items.length ? items.map(taskRow).join("") : `<div class="person-meta" style="padding:8px 0">Is din ka timetable abhi khali hai.</div>`}
-        </div>`;
-      }).join("");
-  }
 
   function vGoals() {
     const list = S.study_goals.map((g) => {
@@ -264,6 +252,33 @@ export function mountStudy(root, user) {
     return l.map((n) => `<div class="st-note" data-act="noteEdit" data-id="${n.id}"><div class="row"><div style="font-weight:600">${n.pinned ? "📌 " : ""}${esc(n.title)}</div><span class="pill pill-gray">${esc(n.subject || "General")}</span></div><div class="b">${esc(n.body)}</div></div>`).join("") || `<div class="empty-state" style="padding:24px"><div class="emoji">📝</div>Koi note nahi mila.</div>`;
   }
 
+  // ---------- Mera Course / Coaching: syllabus, time-table, notes upload ----------
+  const DOC_KINDS = ["Syllabus", "Time-table", "Notes / Material", "Fees receipt", "Test series", "Other"];
+  const docRow = (d) => `<div class="person-row"><div style="min-width:0"><div class="person-name" style="word-break:break-word">${esc(d.name)}</div><div class="person-meta">${d.course ? esc(d.course) + " · " : ""}${esc(d.kind || "Other")} · ${fmtSize(d.size || 0)}</div></div><div style="display:flex;gap:4px;align-items:center"><button class="btn-text" data-act="docOpen" data-id="${d.id}">Kholo</button><button class="st-x" data-act="docDel" data-id="${d.id}">✕</button></div></div>`;
+  function vCourse() {
+    const docs = [...S.study_docs].sort((a, b) => (b.ts || 0) - (a.ts || 0)), full = docs.length >= DOC_MAX_FILES;
+    return `<div class="card"><div style="font-weight:800;font-size:1.05rem">📎 Mera Course / Coaching</div>
+      <div class="person-meta" style="margin:5px 0 12px">Jo course ya coaching kar rahe ho, uska syllabus, time-table, notes ya receipt yahan rakho. Sirf aap dekh sakte ho.</div>
+      <div class="field"><label>Coaching / Course ka naam</label><input id="dcName" maxlength="80" placeholder="e.g. Vikka Classes — SSC Batch"></div>
+      <div class="field"><label>Ye file kya hai?</label><select id="dcKind">${DOC_KINDS.map((k) => `<option>${esc(k)}</option>`).join("")}</select></div>
+      <div class="field"><label>File chuno (PDF, photo, Word, PPT, Excel — max ${DOC_MAX_MB} MB)</label><input type="file" id="dcFile" accept="${DOC_ACCEPT}"></div>
+      <button class="btn btn-primary" data-act="docUpload" ${full ? "disabled" : ""}>⬆ Upload karo</button>
+      <div class="person-meta" id="dcMsg" style="margin-top:8px">${full ? `Maximum ${DOC_MAX_FILES} files. Pehle koi purani file delete karo.` : pendingFile ? `Chuni hui: ${esc(pendingFile.name)} (${fmtSize(pendingFile.size)})` : `${docs.length}/${DOC_MAX_FILES} files`}</div></div>
+    <div class="card">${docs.map(docRow).join("") || '<div class="empty-state" style="padding:20px"><div class="emoji">📎</div>Abhi koi file nahi.</div>'}</div>`;
+  }
+  async function docUpload() {
+    const f = pendingFile || (root.querySelector("#dcFile") || {}).files?.[0];
+    if (!f) return showToast("Pehle file chuno.");
+    if (S.study_docs.length >= DOC_MAX_FILES) return showToast(`Maximum ${DOC_MAX_FILES} files.`);
+    const course = ((root.querySelector("#dcName") || {}).value || "").trim().slice(0, 80), kind = (root.querySelector("#dcKind") || {}).value || "Other";
+    showToast("Upload ho rahi hai…");
+    try {
+      const rec = await uploadStudyDoc(uid, f);
+      await add("study_docs", { ...rec, course, kind, ts: Date.now() });
+      pendingFile = null; showToast("File save ho gayi ✅");
+    } catch (e) { showToast(e.message || "Upload nahi ho paya."); }
+  }
+
   function vTools() {
     return `<div class="card"><div style="font-weight:800;font-size:1.05rem">🧰 Vikka Tools</div><div class="person-meta" style="margin:5px 0 12px">PDF, photo aur exam preparation ke useful tools. Files browser me process hoti hain; server par upload nahi hoti.</div>
       <div class="st-tool-grid">
@@ -288,7 +303,7 @@ export function mountStudy(root, user) {
       <div class="stat-card"><div class="label">Pichhle hafte se</div><div class="value ${diff >= 0 ? "st-delta-up" : "st-delta-down"}">${diff >= 0 ? "▲" : "▼"} ${fmtMin(Math.abs(diff))}</div></div>
       <div class="stat-card"><div class="label">Tasks (7 din)</div><div class="value">${td}/${tasks7.length}</div></div>
       <div class="stat-card"><div class="label">🔥 Streak</div><div class="value">${streak()} din</div></div></div>
-    ${planCard()}${levelCard()}${giftCard()}${coachCard()}
+    ${planCard()}${levelCard()}${giftCard()}
     <div class="card"><div style="font-weight:700">Pichhle 7 din (padhai)</div><div class="st-bars">${days.map((x) => `<div><span>${x.m ? fmtMin(x.m) : ""}</span><b style="height:${Math.round(100 * x.m / max)}%"></b>${x.l}</div>`).join("")}</div></div>
     <div class="section-title" style="margin-top:6px">🎯 Goal progress</div><div class="card">${S.study_goals.map((g) => `<div style="margin:6px 0 14px"><div class="row"><b style="font-size:.9rem">${esc(g.title)}</b><span class="pill pill-green">${goalPct(g)}%</span></div><div class="st-bar" style="margin-top:8px"><i style="width:${goalPct(g)}%"></i></div></div>`).join("") || '<div class="person-meta">Goal set karo to yahan progress dikhega.</div>'}</div>
     <div class="section-title">📚 Subject-wise time</div><div class="card">${Object.entries(bySub).sort((a, b) => b[1] - a[1]).map(([s, m]) => `<div class="person-row"><div class="person-name">${esc(s)}</div><span class="pill pill-gray">${fmtMin(m)}</span></div>`).join("") || '<div class="person-meta">Focus timer chalao, time yahan judega.</div>'}</div>
@@ -321,11 +336,18 @@ export function mountStudy(root, user) {
     const score = Math.round(40 * tr + 40 * Math.min(1, mins / tgt) + 20 * days / 7);
     return { score, label: score >= 70 ? "✅ Track par ho, aise hi chalte raho" : score >= 40 ? "⚠️ Thoda bhatak rahe ho, focus badhao" : "🚨 Goal se bhatak gaye — aaj se wapas track par aao", color: score >= 70 ? "var(--green)" : score >= 40 ? "var(--orange)" : "var(--red)" };
   }
+  // AI mock: goal set hone ke 7 din baad, phir har 7 din me ek (server bhi yahi rule lagata hai).
+  const MOCK_GAP = 7;
   function mockInfo() {
-    const last = S.study_mocks.map((m) => m.date).sort().pop();
-    if (!last) return { last: null, days: null, due: S.study_goals.length > 0 };
-    const days = Math.floor((new Date(ds()) - new Date(last)) / 864e5);
-    return { last, days, due: days >= 15 };
+    const dayOf = (c) => ds(new Date(c && c.toMillis ? c.toMillis() : c && c.seconds ? c.seconds * 1000 : Date.now()));
+    const cands = S.study_mocks.map((m) => m.date);
+    if (aiMock && aiMock.lastMockAt) cands.push(dayOf(aiMock.lastMockAt));
+    const last = cands.sort().pop() || null;
+    const goalDay = S.study_goals.length ? S.study_goals.map((g) => dayOf(g.createdAt)).sort()[0] : null;
+    const anchor = last || goalDay;
+    if (!anchor) return { last: null, days: 0, due: false, left: MOCK_GAP };
+    const days = Math.floor((new Date(ds()) - new Date(anchor)) / 864e5);
+    return { last, days, due: days >= MOCK_GAP, left: Math.max(0, MOCK_GAP - days) };
   }
   function alerts() {
     const a = [], today = ds(), g = primary(), now = new Date();
@@ -346,7 +368,7 @@ export function mountStudy(root, user) {
     const wt = weakPlanTopics();
     if (wt.length) a.push(["orange", `🧭 Kamzor topics mile: ${wt.slice(0, 2).map((x) => x.t).join(", ")}. Progress tab me padhai ka plan dekho.`]);
     const mi = mockInfo();
-    if (mi.due) a.push(["orange", mi.last ? `🧠 Mock test due hai (${mi.days} din ho gaye). Practice tab me do.` : "🧠 Apna pehla mock test do — Practice tab me."]);
+    if (mi.due) a.push(["orange", "🧠 Aapka 7-din ka AI mock test ready hai — Practice tab me do."]);
     return a;
   }
   const alertsHtml = () => alerts().map(([l, t]) => `<div class="st-alert ${l}">${l === "red" ? "🚨" : "⚠️"} ${esc(t)}</div>`).join("");
@@ -361,16 +383,6 @@ export function mountStudy(root, user) {
     <div class="person-meta"><b>Weekly Challenge:</b> ${c.n < 5 ? "Is hafte kam se kam 5 tasks plan karo" : `80% tasks complete karo → ⭐ Champion badge (${c.d}/${c.n}, ${p}%)`}</div>
     ${c.n >= 5 ? `<div class="st-bar" style="margin-top:8px"><i style="width:${Math.min(100, Math.round(p / 0.8))}%;background:${p >= 80 ? "var(--green)" : "var(--blue)"}"></i></div>` : ""}</div>`;
   }
-  const coachCard = () => `<div class="card"><div style="font-weight:700">🤖 AI Mentor</div>${coachText ? `<div style="margin:8px 0;white-space:pre-wrap;font-size:.9rem;line-height:1.5">${esc(coachText)}</div>` : '<div class="person-meta" style="margin:6px 0">Aapki padhai ka honest feedback: galti kahan hai aur kal kya karna hai.</div>'}<button class="btn btn-outline" data-act="coach">Mere liye feedback do</button></div>`;
-  async function runCoach() {
-    const g = primary(), tw = sum([...Array(7)].map((_, i) => ds(addDays(-i))), (d) => minsOn(d)), f = focus(), w = weekStats().cur;
-    const tests = [...S.study_tests].sort((a, b) => a.date.localeCompare(b.date)).slice(-3).map((t) => Math.round(100 * t.score / t.total) + "%").join(", ");
-    const stats = `Focus score ${f ? f.score : "NA"}/100; streak ${streak()} din; is hafte tasks ${w.d}/${w.n}; last 7 din padhai ${fmtMin(tw)}; daily target ${g && g.dailyHours || "NA"}h; exam ${g ? g.exam : "NA"} date ${g && g.targetDate || "NA"}; syllabus ${g ? goalPct(g) : 0}% complete; recent tests ${tests || "none"}; alerts: ${alerts().map((x) => x[1]).join(" | ")}`;
-    coachText = "⏳ Mentor soch raha hai…"; render();
-    try { coachText = (await askAI({ mode: "coach", stats })).text; } catch (e) { coachText = e && e.code === "functions/resource-exhausted" ? "Aaj ki AI limit khatam ho gayi. Kal phir try karo." : "AI mentor abhi available nahi (function deploy / daily limit check karo)."; }
-    render();
-  }
-
   // ---------- practice: AI mock tests, previous-year-style papers, question bank ----------
   const oneQ = (x) => `<div class="st-note"><div class="row"><div style="font-weight:600;font-size:.9rem">${esc(x.q)}</div><button class="st-x" data-act="qbDel" data-id="${x.id}">✕</button></div>
     <div class="person-meta">${x.year ? x.year + " · " : ""}${esc(x.subject || "General")}${x.wrong ? " · ❌ galti" : ""}</div>
@@ -383,16 +395,17 @@ export function mountStudy(root, user) {
     const gs = S.study_goals, mi = mockInfo();
     if (!gs.length) return teamHead() + `<div class="empty-state"><div class="emoji">🧠</div>Pehle 🎯 Goals me apna exam goal set karo. Phir yahan mock test aur practice milega.</div>`;
     const subs = subjects().filter((s) => s !== "General"), qb = [...S.study_qbank].sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    return teamHead() + `<div class="card"><div class="row"><div><div style="font-weight:700">🧠 15-Din Mock Test</div><div class="person-meta">${mi.last ? `Last: ${mi.last} (${mi.days} din pehle)` : "Abhi tak koi mock nahi diya"}</div></div><span class="pill ${mi.due ? "pill-red" : "pill-green"}">${mi.due ? "Due" : (15 - mi.days) + " din baaki"}</span></div>
-      <div class="field" style="margin-top:12px"><label>Goal</label><select id="pcGoal">${gs.map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join("")}</select></div>
+    return teamHead() + `<div class="card"><div class="row"><div><div style="font-weight:700">🧠 7-Din AI Mock Test</div><div class="person-meta">${mi.last ? `Last: ${mi.last} (${mi.days} din pehle)` : `Goal set hue ${mi.days} din ho gaye`}</div></div><span class="pill ${mi.due ? "pill-green" : "pill-gray"}">${mi.due ? "Ready ✅" : mi.left + " din baaki"}</span></div>
+      ${mi.due ? `<div class="field" style="margin-top:12px"><label>Goal</label><select id="pcGoal">${gs.map((g) => `<option value="${g.id}">${esc(g.title)}</option>`).join("")}</select></div>
       <button class="btn btn-primary" data-act="mockStart">🚀 Mock Test Shuru (15 sawal)</button>
-      <div class="person-meta" style="margin-top:8px">Sawal aapke chal rahe / complete topics se AI banata hai.</div></div>
+      <div class="person-meta" style="margin-top:8px">Sawal aapke chal rahe / complete topics se AI banata hai. Agla mock 7 din baad.</div>`
+      : `<div class="st-bar" style="margin:12px 0 8px"><i style="width:${Math.round(100 * (MOCK_GAP - mi.left) / MOCK_GAP)}%"></i></div><div class="person-meta">🔒 Goal set karke 7 din padhai karo, tab AI mock test khulega. Uske baad har 7 din me ek. Abhi <b>${mi.left} din</b> baaki.</div>`}</div>
     <div class="card"><div style="font-weight:700;margin-bottom:10px">📄 Previous Year Style Practice</div>
       <div class="field"><label>Saal</label><select id="pcYear">${[...Array(11)].map((_, i) => `<option>${2025 - i}</option>`).join("")}</select></div>
       <div class="field"><label>Subject</label><select id="pcSub"><option>Mixed</option>${subs.map((s) => `<option>${esc(s)}</option>`).join("")}</select></div>
       <button class="btn btn-outline" data-act="pyqStart">📄 10 Sawal Banao</button>
       <div class="person-meta" style="margin-top:8px">AI us saal ke pattern aur level par practice sawal banata hai. Ye asli paper ki copy nahi hain. Asli PYQ official site se lekar neeche "Apna sawal" me jodo.</div></div>
-    ${papersCard()}
+    ${syllabusCard()}
     <div class="row section-title"><span>📒 Question Bank (${qb.length})</span><button class="btn-text" data-act="qbAdd">+ Apna sawal</button></div>
     <div class="card">${qb.map(oneQ).join("") || '<div class="person-meta">Galat jawab aur aapke jode hue PYQ yahan save hote hain, revision ke liye.</div>'}</div>`;
   }
@@ -414,13 +427,29 @@ export function mountStudy(root, user) {
     ${wrong.map(({ q, i }) => `<div class="card"><div style="font-weight:600;font-size:.9rem;line-height:1.45">${esc(q.q)}</div><div class="person-meta" style="margin-top:6px">Aapka: <b>${quiz.ans[i] == null ? "—" : "ABCD"[quiz.ans[i]] + ". " + esc(q.options[quiz.ans[i]])}</b></div><div class="person-meta">Sahi: <b style="color:var(--green)">${"ABCD"[q.answer]}. ${esc(q.options[q.answer])}</b></div>${q.explanation ? `<div class="person-meta" style="margin-top:4px">${esc(q.explanation)}</div>` : ""}</div>`).join("")}
     <button class="btn btn-primary" data-act="qDone">Practice par wapas</button>`;
   }
+  const aiErr = (e) => {
+    const c = e && e.code, m = String((e && e.message) || "");
+    console.warn("AI error:", c, m);
+    if (m.includes("MOCK_NOT_YET")) return `AI mock test ${m.split(":")[1] || ""} din baad milega (har 7 din me ek).`;
+    if (m.includes("NO_GOAL")) return "Pehle Goals me apna goal set karo.";
+    if (c === "functions/resource-exhausted") return m.includes("GLOBAL") ? "Aaj AI ki sabki limit poori ho gayi. Kal phir try karo." : "Aaj ki aapki AI limit khatam (roz 3). Kal phir try karo.";
+    if (m.includes("AI_KEY_INVALID")) return "AI ki key galat ya missing hai. Vikka Team ko batao.";
+    if (m.includes("AI_NO_CREDIT")) return "AI ka credit khatam hai. Vikka Team ko batao.";
+    if (c === "functions/not-found") return "AI function deploy nahi hui. Vikka Team ko batao.";
+    if (c === "functions/unauthenticated") return "Dobara login karo.";
+    if (c === "functions/deadline-exceeded") return "AI ne bahut der laga di. Dobara try karo.";
+    return "AI abhi busy hai, thodi der baad try karo. (" + String(c || "error").replace("functions/", "") + ")";
+  };
   async function gen(payload, kind, title, meta) {
     if (aiBusy) return; aiBusy = true; render();
-    try { quiz = { kind, title, qs: (await askAI(payload)).questions, ans: [], i: 0, done: false, meta }; }
-    catch (e) { showToast(e && e.code === "functions/resource-exhausted" ? (String(e.message).includes("GLOBAL") ? "Aaj AI ki sabki limit poori ho gayi. Kal phir try karo." : "Aaj ki aapki AI limit khatam (roz 3). Kal phir try karo.") : "AI abhi available nahi. Function deploy check karo."); }
+    try {
+      quiz = { kind, title, qs: (await askAI(payload)).questions, ans: [], i: 0, done: false, meta };
+      if (kind === "mock") loadAiMock();
+    } catch (e) { showToast(aiErr(e)); }
     aiBusy = false; render();
   }
   async function startMock() {
+    if (!mockInfo().due) return showToast(`AI mock test ${mockInfo().left} din baad milega (har 7 din me ek).`);
     const g = S.study_goals.find((x) => x.id === v("pcGoal")); if (!g) return;
     let tp = S.study_topics.filter((t) => t.goalId === g.id && t.status !== "todo");
     if (tp.length < 3) tp = S.study_topics.filter((t) => t.goalId === g.id);
@@ -472,54 +501,13 @@ export function mountStudy(root, user) {
     ${ws.map((w) => { const c = claims.find((x) => x.week === w.k); return `<div class="person-row"><div><div class="person-name">Hafta ${w.k}</div><div class="person-meta">${w.d}/${w.n} tasks complete</div></div>${c ? `<span class="pill ${c.status === "sent" ? "pill-green" : "pill-orange"}">${c.giftNote ? esc(c.giftNote) : c.status === "sent" ? "Gift bhej diya ✅" : "Request bheji ⏳"}</span>` : `<button class="btn btn-primary" style="width:auto;padding:8px 14px" data-act="giftClaim" data-v="${w.k}">🎁 Claim</button>`}</div>`; }).join("") || '<div class="person-meta">Ek hafte me 5+ tasks plan karke 80% complete karo — gift unlock ho jayega.</div>'}</div>`;
   }
 
-  // ---------- 📂 my old papers (private, saved only in this browser) ----------
-  const pdb = openPapers(uid), ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt,image/*";
-  const loadPapers = () => pdb.list().then((l) => { papers = l; queueRender(); }).catch(() => {});
-  const paperRow = (p) => `<div class="st-task"><div style="flex:1;min-width:0"><div class="t" style="word-break:break-word">${esc(p.title)}</div><div class="m">${esc(p.source || "Apna")} · ${(p.size / 1048576).toFixed(1)} MB</div></div><button class="btn-text" data-act="paperOpen" data-id="${p.id}">Open</button><button class="st-x" style="margin-left:0" data-act="paperDel" data-id="${p.id}">✕</button></div>`;
-  function papersCard() {
-    const by = {}; papers.forEach((p) => (by[p.year] = by[p.year] || []).push(p));
-    return `<div class="row section-title"><span>📂 Mere Purane Papers (${papers.length})</span></div>
-    <div class="card"><div class="st-btns" style="margin:0 0 10px"><button class="btn btn-primary" data-act="paperAdd">⬆️ Paper upload</button><button class="btn btn-outline" data-act="paper5">📅 Last 5 saal</button></div>
-    <div class="person-meta" style="margin-bottom:6px">🔒 Ye files sirf aapke is phone/browser me save hoti hain. Kisi aur student ko nahi dikhti aur server par upload nahi hoti. Browser data clear karne par ya doosre device par ye nahi milengi.</div>
-    ${Object.keys(by).sort().reverse().map((y) => `<div class="st-sub">${y}</div>` + by[y].map(paperRow).join("")).join("") || '<div class="person-meta">Apni coaching ya khud ke purane papers yahan jodo.</div>'}</div>`;
-  }
-  async function savePapers(groups, title, src) {
-    const items = groups.flatMap((g) => g.files.map((f) => ({ f, year: g.year })));
-    if (!items.length) { showToast("Koi file nahi chuni."); return 0; }
-    keepSafe(); let ok = 0;
-    for (const { f, year } of items) {
-      if (!/\.(pdf|png|jpe?g|webp|docx?|txt)$/i.test(f.name) || f.size > 25 * 1048576) { showToast(`${f.name}: sirf PDF/photo/doc, 25MB tak`); continue; }
-      try { await pdb.add(f, { year, title: title ? (items.length > 1 ? `${title} — ${f.name}` : title) : f.name, source: src || "Apna" }); ok++; }
-      catch (e) { showToast("Storage full hai ya browser ne block kiya."); break; }
-    }
-    await loadPapers(); if (ok) showToast(`✅ ${ok} file is device me save hui`);
-    return ok;
-  }
-  function paperForm() {
-    const Y = new Date().getFullYear();
-    const o = openSheet(`<div class="sheet-title">⬆️ Purana Paper Upload</div>
-      <div class="field"><label>Saal</label><select id="ppYear">${[...Array(16)].map((_, i) => `<option>${Y - i}</option>`).join("")}</select></div>
-      <div class="field"><label>Paper / Subject ka naam</label><input id="ppTitle" placeholder="Jaise: Prelims GS Paper 1"></div>
-      <div class="field"><label>Source (coaching ka naam ya "Apna")</label><input id="ppSrc" placeholder="Apna / coaching name"></div>
-      <div class="field"><label>File (PDF / photo) — ek se zyada chun sakte ho</label><input type="file" id="ppFile" multiple accept="${ACCEPT}"></div>
-      <button class="btn btn-primary" id="ppSave">Save (sirf is device me)</button>`);
-    o.querySelector("#ppSave").onclick = busy(async () => { if (await savePapers([{ year: Number(v("ppYear")), files: [...document.getElementById("ppFile").files] }], v("ppTitle"), v("ppSrc"))) closeSheet(); });
-  }
-  function papers5Form() {
-    const yrs = [...Array(5)].map((_, i) => new Date().getFullYear() - 1 - i);
-    const o = openSheet(`<div class="sheet-title">📅 Last 5 Saal ke Papers</div>
-      <div class="person-meta" style="margin-bottom:12px">Har saal ke neeche uski file(s) chuno. Jo saal chhodna ho chhod do.</div>
-      <div class="field"><label>Paper / Subject ka naam (optional)</label><input id="ppTitle"></div>
-      <div class="field"><label>Source (coaching ka naam ya "Apna")</label><input id="ppSrc"></div>
-      ${yrs.map((y) => `<div class="field"><label>${y}</label><input type="file" id="pf${y}" multiple accept="${ACCEPT}"></div>`).join("")}
-      <button class="btn btn-primary" id="ppSave">Sab Save Karo</button>`);
-    o.querySelector("#ppSave").onclick = busy(async () => { if (await savePapers(yrs.map((y) => ({ year: y, files: [...document.getElementById("pf" + y).files] })), v("ppTitle"), v("ppSrc"))) closeSheet(); });
-  }
-  async function openPaper(id) {
-    const p = papers.find((x) => x.id === id), b = await pdb.blob(id); if (!b) return showToast("File nahi mili.");
-    const u = URL.createObjectURL(b);
-    if (!window.open(u, "_blank")) { const a = document.createElement("a"); a.href = u; a.download = p ? p.name : "paper"; a.click(); }
-    setTimeout(() => URL.revokeObjectURL(u), 120000);
+  // ---------- 📘 Syllabus (course / coaching ka syllabus; upload "Mera Course" tab se hota hai) ----------
+  function syllabusCard() {
+    const sy = S.study_docs.filter((d) => d.kind === "Syllabus").sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    return `<div class="row section-title"><span>📘 Mera Syllabus (${sy.length})</span></div>
+    <div class="card"><button class="btn btn-primary" data-act="syllabusAdd">⬆️ Syllabus upload</button>
+      <div class="person-meta" style="margin:8px 0 6px">Apni coaching / course ka syllabus (PDF ya photo) yahan rakho. Sirf aap dekh sakte ho.</div>
+      ${sy.map(docRow).join("") || '<div class="person-meta">Abhi syllabus upload nahi kiya.</div>'}</div>`;
   }
 
   // ---------- 🏆 team mock tests (created by the team, students Join + attempt) ----------
@@ -722,6 +710,9 @@ export function mountStudy(root, user) {
     const id = el.dataset.id, a = el.dataset.act;
     const run = busy(async () => {
       if (a === "tab") { tab = el.dataset.v; render(); }
+      else if (a === "docUpload") await docUpload();
+      else if (a === "docOpen") { const d = S.study_docs.find((x) => x.id === id); if (d) { try { await openStudyDoc(d.path); } catch (e) { showToast("File khul nahi paayi."); } } }
+      else if (a === "docDel") { const d = S.study_docs.find((x) => x.id === id); if (d && confirm("Ye file delete karein?")) { try { await deleteStudyDoc(d.path); await del("study_docs", id); showToast("Delete ho gayi."); } catch (e) { showToast("Delete nahi ho paayi."); } } }
       else if (a === "taskAdd") taskForm();
       else if (a === "taskDone") { const t = S.study_tasks.find((x) => x.id === id); await upd("study_tasks", id, { done: !t.done });
         if (!t.done) { const w = weekStats().cur; showToast(w.n >= 5 && w.d / w.n < 0.8 && (w.d + 1) / w.n >= 0.8 && wk(t.date) === wk(ds()) ? `🏆 Weekly Champion! ⭐ badge + 🎁 ${TEAM} Team gift unlock — Progress tab me claim karo` : "Shabaash! 💪"); } }
@@ -760,10 +751,7 @@ export function mountStudy(root, user) {
         await setDoc(doc(db, "giftClaims", `${uid}_${k}`), { uid, name: user.displayName || "", email: user.email || "", week: k, done: w.d, total: w.n, status: "pending", createdAt: serverTimestamp() });
         showToast(`🎁 Request ${TEAM} Team ko bhej di!`);
       }
-      else if (a === "paperAdd") paperForm();
-      else if (a === "paper5") papers5Form();
-      else if (a === "paperOpen") await openPaper(id);
-      else if (a === "paperDel") { if (confirm("Ye paper is device se hata dein?")) { await pdb.remove(id); await loadPapers(); } }
+      else if (a === "syllabusAdd") { tab = "course"; render(); }
       else if (a === "mockStart") await startMock();
       else if (a === "pyqStart") await startPYQ();
       else if (a === "qAns") { quiz.ans[quiz.i] = Number(el.dataset.v); render(); }
@@ -774,7 +762,6 @@ export function mountStudy(root, user) {
       else if (a === "qbAdd") qbForm();
       else if (a === "qbShow") { if (qbOpen.has(id)) qbOpen.delete(id); else qbOpen.add(id); render(); }
       else if (a === "qbDel") await del("study_qbank", id);
-      else if (a === "coach") await runCoach();
       else if (a === "noteAdd") noteForm();
       else if (a === "noteEdit") noteForm(S.study_notes.find((x) => x.id === id));
       else if (a === "testAdd") testForm();
@@ -804,12 +791,16 @@ export function mountStudy(root, user) {
   root.addEventListener("click", handle);
   root.addEventListener("input", (e) => { if (e.target.id === "noteSearch") { noteQ = e.target.value; root.querySelector("#nList").innerHTML = notesList(); } });
   root.addEventListener("change", async (e) => {
+    if (e.target.id === "dcFile") {
+      pendingFile = e.target.files[0] || null;
+      const m = root.querySelector("#dcMsg"); if (m && pendingFile) m.textContent = `Chuni hui: ${pendingFile.name} (${fmtSize(pendingFile.size)})`;
+    }
     if (e.target.id === "stMorn") await setDoc(doc(db, "users", uid, "study_prefs", "main"), { morningTime: e.target.value, reminders: true }, { merge: true }).catch(() => {});
   });
   onSnapshot(query(collection(db, "giftClaims"), where("uid", "==", uid)), (snap) => { claims = snap.docs.map((d) => d.data()); queueRender(); }, () => {});
   onSnapshot(doc(db, "appConfig", "gifts"), (snap) => { giftCfg = snap.exists() ? snap.data() : {}; queueRender(); }, () => {});
   onSnapshot(query(collection(db, "teamMocks"), orderBy("opensAt", "desc"), limit(10)), (snap) => { teamMocks = snap.docs.map((d) => ({ id: d.id, ...d.data() })); announceNew(); queueRender(); }, () => {});
+  loadAiMock();
   onSnapshot(doc(db, "appConfig", "team"), (snap) => { isTeam = snap.exists() && (snap.data().adminUids || []).includes(uid); queueRender(); }, () => { isTeam = false; });
-  loadPapers();
   render();
 }
