@@ -50,7 +50,7 @@ function render() {
       <div style="display:flex;gap:4px;"><button class="btn-text" id="copyCode">Copy</button><button class="btn-text" id="shareCode">WhatsApp</button></div></div>`;
     $("copyCode").onclick = () => navigator.clipboard.writeText(property.code).then(() => showToast("Code copy ho gaya."));
     $("shareCode").onclick = () => {
-      const msg = `${property.name} (${TYPE_LABEL[property.propertyType]}) se connect karne ke liye The Roommate app me Room Admin se login karo, More tab me ye code daalo: ${property.code}\nApp: ${ROOT_PATH}`;
+      const msg = `${property.name} (${TYPE_LABEL[property.propertyType]}) se connect karne ke liye Vikka Studies app me Room Admin se login karo, More tab me ye code daalo: ${property.code}\nApp: ${ROOT_PATH}`;
       window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank", "noopener");
     };
   } else {
