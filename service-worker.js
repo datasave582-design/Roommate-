@@ -6,7 +6,7 @@
 // Strategy: NETWORK-FIRST for our own files (so a new deploy shows up immediately,
 // the old cache-first version kept serving stale JS), falling back to the cache
 // when offline. Bump CACHE_NAME only if you want to drop old cached files.
-const CACHE_NAME = "vikka-studies-shell-v20";
+const CACHE_NAME = "vikka-studies-shell-v21";
 // PDF tools library (pinned version, never changes) — cached so Student Tools PDF works offline after the first load.
 const PDF_LIB = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";
 // Relative paths resolve against this file's location, so this works at a domain
