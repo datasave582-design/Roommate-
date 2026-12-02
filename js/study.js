@@ -6,6 +6,7 @@ import {
   collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, query, where, orderBy, limit, getDoc, writeBatch, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { showToast, escapeHtml as esc } from "./common.js";
+import { istDate, addDaysStr, niceDate } from "./affairs.js";
 
 const TEAM = "Vikka"; // gift team name shown to students
 
@@ -40,7 +41,7 @@ export function mountStudy(root, user) {
   const col = (n) => collection(db, "users", uid, n);
   const S = { study_goals: [], study_topics: [], study_tasks: [], study_notes: [], study_sessions: [], study_tests: [], study_mocks: [], study_qbank: [], study_joins: [], study_docs: [] };
   let prefs = { morningTime: "06:30", reminders: true };
-  let tab = "today", dailyAffair = null, affairLoading = true, openGoal = null, noteQ = "", claims = [], giftCfg = {}, teamMocks = [];
+  let tab = "today", affairs = {}, affairLoading = true, affairSel = "", affairLoadedAt = 0, openGoal = null, noteQ = "", claims = [], giftCfg = {}, teamMocks = [];
 
   root.innerHTML = `<div class="st-tabs" id="stTabs"></div><div id="stBody"></div>`;
   const body = root.querySelector("#stBody");
@@ -64,7 +65,22 @@ export function mountStudy(root, user) {
     queueRender();
   }, () => {}));
   onSnapshot(doc(db, "users", uid, "study_prefs", "main"), (s) => { if (s.exists()) prefs = { ...prefs, ...s.data() }; queueRender(); }, () => {});
-  onSnapshot(doc(db, "dailyAffairs", "latest"), (s) => { dailyAffair = s.exists() ? s.data() : null; affairLoading = false; queueRender(); }, () => { affairLoading = false; queueRender(); });
+  // Current Affairs: pichhle 7 din ki posts ek-ek date se (server rule: sirf aaj ya usse pehle ki date khulti hai,
+  // isliye aage ki scheduled post apne aap us date par hi dikhti hai).
+  async function loadAffairs(force) {
+    if (!force && Date.now() - affairLoadedAt < 120000 && !affairLoading) return;
+    const days = Array.from({ length: 7 }, (_, i) => istDate(-i));
+    const got = await Promise.all(days.map(async (d) => {
+      try { const s = await getDoc(doc(db, "dailyAffairs", d)); return s.exists() ? [d, s.data()] : null; } catch (e) { return null; }
+    }));
+    affairs = Object.fromEntries(got.filter(Boolean));
+    if (!Object.keys(affairs).length) {   // purani single post (agar koi ho)
+      try { const l = await getDoc(doc(db, "dailyAffairs", "latest")); if (l.exists()) affairs = { [l.data().date || days[0]]: l.data() }; } catch (e) { /* ignore */ }
+    }
+    if (!affairSel || !affairs[affairSel]) affairSel = affairs[istDate(0)] ? istDate(0) : (Object.keys(affairs).sort().pop() || istDate(0));
+    affairLoading = false; affairLoadedAt = Date.now(); queueRender();
+  }
+  loadAffairs(true);
 
   const add = (n, data) => addDoc(col(n), { ...data, createdAt: serverTimestamp() });
   const upd = (n, id, data) => updateDoc(doc(db, "users", uid, n, id), data);
@@ -151,10 +167,14 @@ export function mountStudy(root, user) {
     if (openGoal) { const sh = document.querySelector("#stSheet .sheet"); if (sh) sh.innerHTML = goalSheet(openGoal); }
   }
   function vAffairs() {
-    if (affairLoading) return `<div class="card">📰 Aaj ki Current Affairs load ho rahi hai…</div>`;
-    if (!dailyAffair) return `<div class="card"><h3>📰 Daily Current Affairs</h3><p class="person-meta">Vikka Team ki aaj ki post abhi publish nahi hui hai.</p></div>`;
-    const d = dailyAffair.date || "";
-    return `<div class="card"><div class="person-meta">${esc(d)} · Vikka Team</div><h2>${esc(dailyAffair.title || "Daily Current Affairs")}</h2><div style="white-space:pre-wrap;line-height:1.65">${esc(dailyAffair.body || "")}</div>${dailyAffair.source ? `<p class="person-meta">Source: ${esc(dailyAffair.source)}</p>` : ""}</div>`;
+    if (affairLoading) return `<div class="card">📰 Current Affairs load ho rahi hai…</div>`;
+    const dates = Object.keys(affairs).sort().reverse();
+    if (!dates.length) return `<div class="card"><h3>📰 Daily Current Affairs</h3><p class="person-meta">Vikka Team ki post abhi publish nahi hui hai. Roz yahan nayi current affairs aayengi.</p></div>`;
+    const cur = affairs[affairSel] || affairs[dates[0]], curDate = affairs[affairSel] ? affairSel : dates[0];
+    const chips = dates.length > 1 ? `<div class="chip-group" style="margin-bottom:12px;overflow-x:auto;flex-wrap:nowrap;">${dates.map((d) =>
+      `<div class="chip ${d === curDate ? "active" : ""}" data-act="affDate" data-v="${d}">${d === istDate(0) ? "Aaj" : d === istDate(-1) ? "Kal" : esc(d.slice(8) + "/" + d.slice(5, 7))}</div>`).join("")}</div>` : "";
+    const stale = curDate !== istDate(0) ? `<div class="person-meta" style="margin-bottom:8px;">ℹ️ Aaj ki post abhi nahi aayi — ${esc(niceDate(curDate))} ki post dikha rahe hain.</div>` : "";
+    return `${chips}${stale}<div class="card"><div class="person-meta">${esc(niceDate(curDate))} · Vikka Team</div><h2>${esc(cur.title || "Daily Current Affairs")}</h2><div style="white-space:pre-wrap;line-height:1.65">${esc(cur.body || "")}</div>${cur.source ? `<p class="person-meta">Source: ${esc(cur.source)}</p>` : ""}</div>`;
   }
 
   function vToday() {
@@ -540,7 +560,8 @@ export function mountStudy(root, user) {
     const el = e.target.closest("[data-act]"); if (!el) return;
     const id = el.dataset.id, a = el.dataset.act;
     const run = busy(async () => {
-      if (a === "tab") { tab = el.dataset.v; render(); }
+      if (a === "tab") { tab = el.dataset.v; if (tab === "affairs") loadAffairs(false); render(); }
+      else if (a === "affDate") { affairSel = el.dataset.v; render(); }
       else if (a === "taskAdd") taskForm();
       else if (a === "taskDone") { const t = S.study_tasks.find((x) => x.id === id); await upd("study_tasks", id, { done: !t.done });
         if (!t.done) { const w = weekStats().cur; showToast(w.n >= 5 && w.d / w.n < 0.8 && (w.d + 1) / w.n >= 0.8 && wk(t.date) === wk(ds()) ? "Weekly Champion! Gift unlock hua — Progress tab me claim karo" : "Mission complete"); } }
