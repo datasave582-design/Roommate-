@@ -62,3 +62,9 @@ Firebase Console → Firestore → `appConfig` → document `team` → field `ad
 - **Reminder**: Team dashboard ke Overview me roz check hota hai — aaj, **1 din pehle (kal)** aur **2 din pehle (parso)** ki post na bani ho to laal reminder dikhta hai (aur "🔔 Reminder notification ON" dabane par phone/browser notification bhi aata hai). Ye tab chalta hai jab Team ka dashboard khula ho / installed app chale.
 - Purani `dailyAffairs/latest` post sirf tab dikhti hai jab pichhle 7 din me koi nayi post na ho.
 - Deploy: `firebase deploy --only firestore:rules,hosting`.
+
+## 11. App apne aap update (naya)
+- Naya version deploy hote hi app **apne aap update ho jata hai** (upar "🔄 Naya version aaya — app update ho raha hai…" dikhta hai). Agar student us waqt kuch type kar raha ho ya order sheet khuli ho to turant reload nahi hota — "Update karein" banner dikhta hai, taaki likha hua na jaye.
+- **Version number ab apne aap badalta hai**: `firebase deploy` se pehle `scripts/stamp-version.js` khud chalta hai (firebase.json ke `predeploy` se) aur `service-worker.js` ka `CACHE_NAME` naya bana deta hai. Haath se kuch nahi badalna.
+- Firebase CLI ke bina (jaise GitHub Pages) deploy karo to push se pehle ek baar `node scripts/stamp-version.js` chala do.
+- App har 30 minute aur wapas kholne par naya version dhundta hai.
