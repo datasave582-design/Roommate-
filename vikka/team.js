@@ -6,10 +6,12 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/f
 import { loginUser, logoutUser } from "../js/auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc, query, where, orderBy, limit, startAfter,
-  getCountFromServer, serverTimestamp
+  getCountFromServer, serverTimestamp, onSnapshot
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { escapeHtml, formatDate, showToast, friendlyError, withLoading } from "../js/common.js";
 import { findBadWord, BAD_MSG } from "../js/badwords.js";
+import { aheadStatus, reminderText } from "../js/affairs.js";
+import { ORDER_STATUS } from "../js/ad-orders.js";
 import { TYPE_LABEL, getFeatures, setFeature, setLandlordEnabled, issuePropertyCode, listLinksForProperty } from "../js/property-data.js";
 
 const $ = (id) => document.getElementById(id);
@@ -51,9 +53,10 @@ function boot(user) {
   document.querySelectorAll(".nav-item").forEach((item) => item.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach((i) => i.classList.remove("active"));
     item.classList.add("active");
-    ["overview", "users", "rooms", "landlords", "ads", "gifts", "cable", "refer", "help", "notice"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== item.dataset.tab));
+    ["overview", "users", "rooms", "landlords", "ads", "orders", "gifts", "cable", "refer", "help", "notice"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== item.dataset.tab));
     if (item.dataset.tab === "landlords") { loadFeature(); loadProps(true); }
     if (item.dataset.tab === "ads") { loadAdsFlag(); loadAds(); }
+    if (item.dataset.tab === "orders") { renderOrders(); $("ordersDot").classList.add("hidden"); }
     if (item.dataset.tab === "gifts") loadGifts();
     if (item.dataset.tab === "cable") loadCable();
     if (item.dataset.tab === "refer") loadRefer();
@@ -66,6 +69,7 @@ function boot(user) {
     if (target) target.click();
   }
   loadOverview(); loadUsers(true); loadRooms(true);
+  watchOrders(); loadAffReminder(); setInterval(loadAffReminder, 30 * 60000);
 }
 
 // ================= OVERVIEW =================
@@ -514,7 +518,7 @@ function renderProps() {
 $("propsMore").addEventListener("click", () => loadProps(false));
 
 // ================= ADS =================
-let adsOn = false;
+let adsOn = false, adImageData = "";
 async function loadAdsFlag() {
   adsOn = (await getFeatures()).adsEnabled;
   $("adsState").textContent = adsOn ? "🟢 ON — ads dikh rahe hain" : "🔴 OFF — koi ad nahi";
@@ -528,20 +532,61 @@ $("adsToggle").addEventListener("click", withLoading($("adsToggle"), async () =>
   catch (e) { showToast(friendlyError(e)); }
   await loadAdsFlag();
 }));
-document.querySelectorAll("#adPlaces .chip").forEach((c) => c.addEventListener("click", () => c.classList.toggle("active")));
+document.querySelectorAll("#adPlaces .chip, #adOrderChip .chip").forEach((c) => c.addEventListener("click", () => c.classList.toggle("active")));
 const okUrl = (u, httpOk) => !u || (httpOk ? /^https?:\/\//i : /^https:\/\//i).test(u);
+const adImg = (a) => (typeof a.imageData === "string" && a.imageData.startsWith("data:image/")) ? a.imageData : (a.imageUrl || "");
+
+// File se image: canvas par chhoti karke JPEG (data-URL) banate hain, taaki Storage ki zaroorat na ho aur ad turant khule.
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Ye photo khul nahi payi. Dusri photo chunein.")); };
+    img.src = url;
+  });
+}
+async function compressImage(file) {
+  const img = await loadImage(file);
+  const MAX_CHARS = 200000;   // firestore.rules me limit 230000 hai
+  for (let w = Math.min(960, img.width); w >= 320; w = Math.round(w * 0.8)) {
+    const h = Math.max(1, Math.round(img.height * w / img.width));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+    for (const q of [0.82, 0.7, 0.58, 0.46]) {
+      const out = c.toDataURL("image/jpeg", q);
+      if (out.length <= MAX_CHARS) return out;
+    }
+  }
+  throw new Error("Photo bahut badi hai, chhoti photo chunein.");
+}
+$("adFile").addEventListener("change", async () => {
+  const f = $("adFile").files[0];
+  adImageData = ""; $("adFilePrev").classList.add("hidden");
+  if (!f) return;
+  if (!/^image\/(png|jpe?g|webp)$/i.test(f.type)) { $("adFile").value = ""; return showToast("Sirf PNG / JPG / WEBP photo chunein."); }
+  if (f.size > 12 * 1024 * 1024) { $("adFile").value = ""; return showToast("Photo 12 MB se chhoti honi chahiye."); }
+  $("adFileInfo").textContent = "Photo chhoti ho rahi hai…";
+  try {
+    adImageData = await compressImage(f);
+    $("adFilePrev").src = adImageData; $("adFilePrev").classList.remove("hidden");
+    $("adFileInfo").textContent = `✅ Photo taiyar (${Math.round(adImageData.length * 0.75 / 1024)} KB)`;
+  } catch (e) { $("adFile").value = ""; $("adFileInfo").textContent = ""; showToast(e.message || "Photo nahi ban payi."); }
+});
+
 $("adSave").addEventListener("click", withLoading($("adSave"), async () => {
-  const title = $("adTitle").value.trim(), text = $("adText").value.trim();
+  const title = $("adTitle").value.trim(), text = $("adText").value.trim(), price = $("adPrice").value.trim();
   const imageUrl = $("adImage").value.trim(), linkUrl = $("adLink").value.trim();
+  const orderEnabled = $("adOrderChip").querySelector(".chip").classList.contains("active");
   const placements = [...document.querySelectorAll("#adPlaces .chip.active")].map((c) => c.dataset.p);
   if (!title) return showToast("Title zaroori hai.");
-  if (!imageUrl && !text) return showToast("Image link ya chhota text me se kuch to do.");
+  if (!adImageData && !imageUrl && !text) return showToast("Photo, image link ya chhota text me se kuch to do.");
   if (!okUrl(imageUrl, false)) return showToast("Image link https:// se shuru hona chahiye.");
   if (!okUrl(linkUrl, true)) return showToast("Link http:// ya https:// se shuru hona chahiye.");
   if (!placements.length) return showToast("Kam se kam ek jagah chuno.");
   try {
-    await addDoc(collection(db, "ads"), { title, text, imageUrl, linkUrl, placements, active: true, clicks: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    ["adTitle", "adText", "adImage", "adLink"].forEach((id) => { $(id).value = ""; });
+    await addDoc(collection(db, "ads"), { title, text, price, imageUrl, imageData: adImageData, linkUrl, placements, orderEnabled, active: true, clicks: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    ["adTitle", "adText", "adPrice", "adImage", "adLink", "adFile"].forEach((id) => { $(id).value = ""; });
+    adImageData = ""; $("adFilePrev").classList.add("hidden"); $("adFileInfo").textContent = "Photo apne aap chhoti (compress) ho jati hai.";
     showToast("Ad ban gaya."); loadAds();
   } catch (e) { showToast(friendlyError(e)); }
 }));
@@ -552,12 +597,13 @@ async function loadAds() {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     $("adsList").innerHTML = list.length ? list.map((a) => `
       <div class="person-row" style="flex-wrap:wrap;">
-        <div style="min-width:0;flex:1;"><div class="person-name">${escapeHtml(a.title)} ${a.active ? `<span class="pill pill-green">Chalu</span>` : `<span class="pill pill-gray">Ruka</span>`}</div>
-          ${a.imageUrl ? `<img class="ad-prev" src="${escapeHtml(a.imageUrl)}" alt="" referrerpolicy="no-referrer">` : ""}
-          <div class="person-meta">${escapeHtml(a.text || "")}</div>
-          <div class="person-meta">📍 ${(a.placements || []).map((p) => PLACE_LABEL[p] || p).join(", ")} · 👆 ${a.clicks || 0} clicks${a.linkUrl ? "" : " · link nahi"}</div></div>
+        <div style="min-width:0;flex:1;"><div class="person-name">${escapeHtml(a.title)} ${a.active ? `<span class="pill pill-green">Chalu</span>` : `<span class="pill pill-gray">Ruka</span>`} ${a.orderEnabled ? `<span class="pill pill-orange">🛒 Order ON</span>` : ""}</div>
+          ${adImg(a) ? `<img class="ad-prev" src="${escapeHtml(adImg(a))}" alt="" referrerpolicy="no-referrer">` : ""}
+          <div class="person-meta">${escapeHtml(a.text || "")}${a.price ? ` · ${escapeHtml(a.price)}` : ""}</div>
+          <div class="person-meta">📍 ${(a.placements || []).map((p) => PLACE_LABEL[p] || p).join(", ")} · 👆 ${a.clicks || 0} clicks${a.linkUrl ? "" : " · website link nahi"}</div></div>
         <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;">
           <button class="btn-text" data-adtoggle="${a.id}" data-on="${a.active ? 1 : 0}">${a.active ? "Ruko (pause)" : "Dobara chalu"}</button>
+          <button class="btn-text" data-adorder="${a.id}" data-on="${a.orderEnabled ? 1 : 0}">${a.orderEnabled ? "Order button band" : "Order button chalu"}</button>
           <button class="btn-text" style="color:var(--red);" data-addel="${a.id}">Delete</button>
         </div>
       </div>`).join("") : `<div class="empty-state"><div class="emoji">📢</div>Abhi koi ad nahi. Upar se naya banao.</div>`;
@@ -565,11 +611,102 @@ async function loadAds() {
       try { await updateDoc(doc(db, "ads", b.dataset.adtoggle), { active: b.dataset.on !== "1", updatedAt: serverTimestamp() }); loadAds(); }
       catch (e) { showToast(friendlyError(e)); }
     });
+    $("adsList").querySelectorAll("[data-adorder]").forEach((b) => b.onclick = async () => {
+      try { await updateDoc(doc(db, "ads", b.dataset.adorder), { orderEnabled: b.dataset.on !== "1", updatedAt: serverTimestamp() }); loadAds(); }
+      catch (e) { showToast(friendlyError(e)); }
+    });
     $("adsList").querySelectorAll("[data-addel]").forEach((b) => b.onclick = async () => {
       if (!confirm("Ye ad hamesha ke liye delete karein?")) return;
       try { await deleteDoc(doc(db, "ads", b.dataset.addel)); loadAds(); } catch (e) { showToast(friendlyError(e)); }
     });
   } catch (e) { $("adsList").innerHTML = `<div class="empty-state">${escapeHtml(friendlyError(e))}</div>`; }
+}
+
+// ================= AD ORDERS =================
+let ordersAll = [], orderFilter = "new", ordersFirst = true;
+const phoneTel = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+function mapUrl(o) {
+  return (typeof o.lat === "number" && typeof o.lng === "number")
+    ? `https://www.google.com/maps?q=${o.lat},${o.lng}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([o.address, o.city, o.pincode].filter(Boolean).join(" "))}`;
+}
+function notify(title, body) {
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body, icon: "../icon-192.png" }); } catch (e) { /* ignore */ }
+}
+function watchOrders() {
+  onSnapshot(query(collection(db, "adOrders"), orderBy("createdAt", "desc"), limit(300)), (snap) => {
+    ordersAll = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const fresh = ordersAll.filter((o) => o.status === "new").length;
+    $("ordersAlert").innerHTML = fresh
+      ? `🆕 <b>${fresh}</b> naya order aapka intezaar kar raha hai. <button class="btn-text" id="ordersGo">Orders dekho →</button>`
+      : "Abhi koi naya order nahi.";
+    const go = $("ordersGo"); if (go) go.onclick = () => document.querySelector('.nav-item[data-tab="orders"]').click();
+    const onTab = !$("tab-orders").classList.contains("hidden");
+    $("ordersDot").classList.toggle("hidden", !fresh || onTab);
+    if (!ordersFirst) {
+      snap.docChanges().filter((c) => c.type === "added" && c.doc.data().status === "new").forEach((c) => {
+        const o = c.doc.data(); showToast(`🛒 Naya order: ${o.name} — ${o.adTitle}`); notify("🛒 Naya order", `${o.name} · ${o.adTitle}`);
+      });
+    }
+    ordersFirst = false;
+    if (onTab) renderOrders();
+  }, () => { $("ordersAlert").textContent = "Orders load nahi ho paye."; });
+}
+document.querySelectorAll("#orderFilter .chip").forEach((c) => c.addEventListener("click", () => {
+  document.querySelectorAll("#orderFilter .chip").forEach((x) => x.classList.remove("active"));
+  c.classList.add("active"); orderFilter = c.dataset.st; renderOrders();
+}));
+function renderOrders() {
+  const list = ordersAll.filter((o) => !orderFilter || o.status === orderFilter);
+  $("ordersList").innerHTML = list.length ? list.map((o) => {
+    const [lbl, cls] = ORDER_STATUS[o.status] || [o.status, "pill-gray"], ph = phoneTel(o.phone);
+    const when = o.createdAt && o.createdAt.toDate ? o.createdAt.toDate().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    const next = { new: [["confirmed", "✅ Confirm karo"], ["cancelled", "❌ Cancel"]], confirmed: [["delivered", "📦 Delivered"], ["cancelled", "❌ Cancel"]], delivered: [], cancelled: [["new", "↩️ Dobara naya"]] }[o.status] || [];
+    return `<div class="person-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+        <div class="person-name">🛒 ${escapeHtml(o.adTitle || "")} × ${o.qty || 1}</div><span class="pill ${cls}">${lbl}</span></div>
+      <div>👤 <b>${escapeHtml(o.name || "")}</b> · 📞 <a href="tel:${ph}">${escapeHtml(o.phone || "")}</a></div>
+      <div class="person-meta">🏠 ${escapeHtml(o.address || "")}, ${escapeHtml(o.city || "")} - ${escapeHtml(o.pincode || "")}</div>
+      ${o.note ? `<div class="person-meta">📝 ${escapeHtml(o.note)}</div>` : ""}
+      <div class="person-meta">${typeof o.lat === "number" ? "📍 Location mili hai" : "📍 Location nahi mili (sirf address)"} · ${when}</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;">
+        <a class="btn-text" href="tel:${ph}">📞 Call</a>
+        <a class="btn-text" href="https://wa.me/91${ph}" target="_blank" rel="noopener">💬 WhatsApp</a>
+        <a class="btn-text" href="${escapeHtml(mapUrl(o))}" target="_blank" rel="noopener">🗺️ Map</a>
+        <button class="btn-text" data-ocopy="${o.id}">📋 Copy</button>
+      </div>
+      ${next.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">${next.map(([st, t]) => `<button class="btn ${st === "cancelled" ? "btn-outline" : "btn-primary"}" style="width:auto;padding:8px 14px;" data-ost="${o.id}" data-to="${st}">${t}</button>`).join("")}</div>` : ""}
+    </div>`;
+  }).join("") : `<div class="empty-state"><div class="emoji">🛒</div>Is filter me koi order nahi.</div>`;
+  $("ordersList").querySelectorAll("[data-ost]").forEach((b) => b.onclick = async () => {
+    try { await updateDoc(doc(db, "adOrders", b.dataset.ost), { status: b.dataset.to, updatedAt: serverTimestamp() }); }
+    catch (e) { showToast(friendlyError(e)); }
+  });
+  $("ordersList").querySelectorAll("[data-ocopy]").forEach((b) => b.onclick = async () => {
+    const o = ordersAll.find((x) => x.id === b.dataset.ocopy); if (!o) return;
+    const t = `Order: ${o.adTitle} × ${o.qty}\nNaam: ${o.name}\nMobile: ${o.phone}\nAddress: ${o.address}, ${o.city} - ${o.pincode}\nMap: ${mapUrl(o)}${o.note ? `\nNote: ${o.note}` : ""}`;
+    try { await navigator.clipboard.writeText(t); showToast("Order ki detail copy ho gayi."); } catch (e) { showToast("Copy nahi ho paya."); }
+  });
+}
+
+// ================= CURRENT AFFAIRS REMINDER =================
+async function loadAffReminder() {
+  try {
+    const st = await aheadStatus(), lines = reminderText(st), box = $("affReminder");
+    box.innerHTML = lines
+      ? lines.map((l) => `<div style="color:var(--red);font-weight:700;margin-bottom:4px;">${escapeHtml(l)}</div>`).join("")
+      : "✅ Aaj, kal aur parso — teeno din ki current affairs taiyar hain.";
+    const btn = $("affNotifyBtn");
+    if ("Notification" in window && Notification.permission === "default") { btn.style.display = "block"; btn.onclick = async () => { await Notification.requestPermission(); btn.style.display = "none"; loadAffReminder(); }; }
+    if (lines) {   // har missing din ke liye din me ek baar hi alert
+      const today = st[0].date;
+      st.filter((x) => !x.exists).forEach((m) => {
+        const key = `affRem:${today}:${m.date}`;
+        try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch (e) { /* ignore */ }
+        showToast(`${m.label} current affairs daalni hai`); notify("📰 Current Affairs reminder", `${m.label} current affairs abhi nahi daali.`);
+      });
+    }
+  } catch (e) { $("affReminder").textContent = "Reminder check nahi ho paya."; }
 }
 
 // ================= EXPORT CSV =================
@@ -620,6 +757,12 @@ async function exportCable() {
     list.map((c) => [c.number, c.uid, c.name, c.phone, c.email, c.address || "", c.city || "", c.pincode || "", c.status, c.note || "", fmtTs(c.createdAt), fmtTs(c.sentAt)]));
   return list.length;
 }
+async function exportOrders() {
+  const list = (await fetchAll("adOrders")).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  downloadCsv("ad-orders", ["Order ID", "Ad", "Qty", "Name", "Phone", "Email", "Address", "City", "Pincode", "Lat", "Lng", "Map", "Note", "Status", "Team note", "Ordered"],
+    list.map((o) => [o.id, o.adTitle, o.qty, o.name, o.phone, o.email, o.address, o.city, o.pincode, o.lat ?? "", o.lng ?? "", mapUrl(o), o.note || "", o.status, o.teamNote || "", fmtTs(o.createdAt)]));
+  return list.length;
+}
 const wireExport = (id, fn, label) => $(id).addEventListener("click", withLoading($(id), async () => {
   try { const n = await fn(); showToast(`${label}: ${n} rows export ho gayi.`); } catch (e) { showToast(friendlyError(e)); }
 }));
@@ -628,6 +771,7 @@ wireExport("exportRooms", exportRooms, "Rooms");
 wireExport("exportProps", exportProps, "PG/Malik");
 wireExport("exportGifts", exportGifts, "Gifts");
 wireExport("exportCable", exportCable, "Cable");
+wireExport("exportOrders", exportOrders, "Orders");
 $("exportAll").addEventListener("click", withLoading($("exportAll"), async () => {
   try { await exportUsers(); await exportRooms(); await exportProps(); await exportGifts(); showToast("4 CSV files download ho gayi."); }
   catch (e) { showToast(friendlyError(e)); }

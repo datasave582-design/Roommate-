@@ -1,1 +1,158 @@
-<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Daily Current Affairs · Vikka Team</title><link rel="stylesheet" href="../css/style.css"><style>body{padding:16px}.wrap{max-width:700px;margin:auto}.card{margin:14px 0;padding:18px}.field input,.field textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)}textarea{min-height:220px}</style></head><body><main class="wrap"><a href="index.html">← Team Dashboard</a><div class="card"><h2>📰 Daily Current Affairs</h2><p class="person-meta">Har din ek post publish/replace karein. Students ko latest post dikhegi.</p><div id="status" class="person-meta">Checking Team access…</div><form id="f" class="hidden"><div class="field"><label>Date</label><input id="date" type="date" required></div><div class="field"><label>Title</label><input id="title" maxlength="160" required></div><div class="field"><label>Current Affairs</label><textarea id="body" maxlength="12000" required></textarea></div><div class="field"><label>Source (optional)</label><input id="source" maxlength="500"></div><button class="btn btn-primary" type="submit">Publish Today's Post</button></form></div></main><script type="module">import{auth,db}from'../js/firebase-config.js';import{onAuthStateChanged}from'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';import{doc,getDoc,setDoc,serverTimestamp}from'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';const $=x=>document.getElementById(x);const dn=new Date();$('date').value=dn.getFullYear()+'-'+String(dn.getMonth()+1).padStart(2,'0')+'-'+String(dn.getDate()).padStart(2,'0');onAuthStateChanged(auth,async u=>{if(!u){$('status').textContent='Team dashboard se login karein; yahan login session chahiye.';return}try{let s=await getDoc(doc(db,'appConfig','team'));if(!s.exists()||!(s.data().adminUids||[]).includes(u.uid)){ $('status').textContent='Access denied: Vikka Team only.';return} $('status').textContent='Team verified. Latest post load/edit karein.';$('f').classList.remove('hidden');let d=await getDoc(doc(db,'dailyAffairs','latest'));if(d.exists()){let x=d.data();$('date').value=x.date||$('date').value;$('title').value=x.title||'';$('body').value=x.body||'';$('source').value=x.source||''}}catch(e){$('status').textContent=e.code==='permission-denied'?'Access denied: Vikka Team only.':'Access check error: '+e.message}});$('f').addEventListener('submit',async e=>{e.preventDefault();try{await setDoc(doc(db,'dailyAffairs','latest'),{date:$('date').value,title:$('title').value.trim(),body:$('body').value.trim(),source:$('source').value.trim(),publishedAt:serverTimestamp(),publishedBy:auth.currentUser.uid});$('status').textContent='Published successfully. Students can now see it.'}catch(e){$('status').textContent='Publish failed: '+e.message}});</script></body></html>
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Daily Current Affairs · Vikka Team</title>
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  body{padding:16px;}
+  .wrap{max-width:720px;margin:auto;}
+  .card{margin:14px 0;padding:18px;}
+  .field input,.field textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;}
+  textarea{min-height:220px;}
+  .rem{padding:12px 14px;border-radius:12px;margin-bottom:8px;font-weight:700;font-size:.9rem;}
+  .rem.bad{background:var(--red-bg);color:var(--red);}
+  .rem.ok{background:var(--green-bg);color:var(--green);}
+  .aff-row{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--border);}
+  .aff-row:last-child{border-bottom:none;}
+  .quick{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a href="index.html">← Team Dashboard</a>
+
+  <div class="card">
+    <h2>📰 Daily Current Affairs</h2>
+    <p class="person-meta">Kisi bhi date ki current affairs <b>pehle se</b> daal sakte hain. Wo post <b>us date par apne aap</b> students ko dikhne lagti hai (India time). Usse pehle sirf Vikka Team dekh sakti hai.</p>
+    <div id="status" class="person-meta">Checking Team access…</div>
+    <div id="rem" class="hidden" style="margin-top:12px;"></div>
+  </div>
+
+  <div class="card hidden" id="formCard">
+    <div id="modeLine" class="person-meta" style="margin-bottom:10px;"></div>
+    <form id="f">
+      <div class="field"><label>Date (kis din ke liye)</label><input id="date" type="date" required></div>
+      <div id="dateHint" class="person-meta" style="margin:-6px 0 12px;"></div>
+      <div class="field"><label>Title</label><input id="title" maxlength="160" required></div>
+      <div class="field"><label>Current Affairs</label><textarea id="body" maxlength="12000" required></textarea></div>
+      <div class="field"><label>Source (optional)</label><input id="source" maxlength="500"></div>
+      <button class="btn btn-primary" id="saveBtn" type="submit">Save / Schedule</button>
+      <button class="btn btn-outline" id="newBtn" type="button" style="margin-top:8px;">＋ Nayi date ki post</button>
+    </form>
+  </div>
+
+  <div class="card hidden" id="listCard">
+    <h3>📅 Schedule (pichhle 7 din + aane wale din)</h3>
+    <div id="quick" class="quick"></div>
+    <div id="list" style="margin-top:8px;">Load ho raha hai…</div>
+  </div>
+</main>
+
+<script type="module">
+import { auth, db } from '../js/firebase-config.js';
+import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import { doc, getDoc, setDoc, deleteDoc, collection, query, where, orderBy, limit, getDocs, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
+import { istDate, addDaysStr, dateNum, niceDate, isDateStr, aheadStatus, reminderText } from '../js/affairs.js';
+import { escapeHtml as esc } from '../js/common.js';
+
+const $ = (x) => document.getElementById(x);
+let list = [];
+
+function setHint() {
+  const d = $('date').value, today = istDate(0);
+  if (!isDateStr(d)) { $('dateHint').textContent = ''; return; }
+  const exists = list.some((p) => p.id === d);
+  $('modeLine').textContent = exists ? '✏️ Is date ki post pehle se hai — Save karne par badal jayegi.' : '🆕 Nayi post.';
+  $('dateHint').textContent = d > today
+    ? `🔒 ${niceDate(d)} se pehle students ko nahi dikhegi; us din apne aap public ho jayegi.`
+    : d === today ? '🌐 Aaj ki date — Save karte hi students ko dikhegi.' : '📜 Purani date — archive me dikhegi.';
+}
+
+async function loadForDate(d) {
+  $('date').value = d;
+  try {
+    const s = await getDoc(doc(db, 'dailyAffairs', d));
+    const x = s.exists() ? s.data() : {};
+    $('title').value = x.title || ''; $('body').value = x.body || ''; $('source').value = x.source || '';
+  } catch (e) { /* ignore */ }
+  setHint();
+}
+
+async function refreshReminder() {
+  const lines = reminderText(await aheadStatus());
+  $('rem').classList.remove('hidden');
+  $('rem').innerHTML = lines
+    ? lines.map((l) => `<div class="rem bad">${esc(l)}</div>`).join('')
+    : '<div class="rem ok">✅ Aaj, kal aur parso — teeno din ki current affairs taiyar hain.</div>';
+  const st = await aheadStatus();
+  $('quick').innerHTML = st.filter((s) => !s.exists).map((s) => `<button type="button" class="btn btn-outline" style="width:auto;padding:8px 12px;" data-q="${s.date}">➕ ${esc(niceDate(s.date))}</button>`).join('');
+  $('quick').querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { loadForDate(b.dataset.q); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+}
+
+async function refreshList() {
+  const from = dateNum(addDaysStr(istDate(0), -7)), today = istDate(0);
+  try {
+    const snap = await getDocs(query(collection(db, 'dailyAffairs'), where('dateNum', '>=', from), orderBy('dateNum', 'asc'), limit(90)));
+    list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) { $('list').textContent = 'List load nahi hui: ' + e.message; return; }
+  $('list').innerHTML = list.length ? list.map((p) => {
+    const pub = p.id <= today;
+    return `<div class="aff-row"><div style="min-width:0;flex:1;">
+      <div class="person-name">${esc(niceDate(p.id))} ${pub ? '<span class="pill pill-green">🌐 Public</span>' : '<span class="pill pill-orange">🔒 Scheduled</span>'}</div>
+      <div class="person-meta" style="overflow:hidden;text-overflow:ellipsis;">${esc(p.title || '')}</div></div>
+      <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;">
+        <button class="btn-text" data-edit="${p.id}">Edit</button>
+        <button class="btn-text" style="color:var(--red);" data-del="${p.id}">Delete</button></div></div>`;
+  }).join('') : '<div class="person-meta">Abhi koi post nahi. Upar se pehli post daalein.</div>';
+  $('list').querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => { loadForDate(b.dataset.edit); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('list').querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+    if (!confirm(niceDate(b.dataset.del) + ' ki post delete karein?')) return;
+    try { await deleteDoc(doc(db, 'dailyAffairs', b.dataset.del)); $('status').textContent = 'Delete ho gayi.'; await refreshList(); await refreshReminder(); setHint(); }
+    catch (e) { $('status').textContent = 'Delete nahi hui: ' + e.message; }
+  });
+  setHint();
+}
+
+onAuthStateChanged(auth, async (u) => {
+  if (!u) { $('status').textContent = 'Team dashboard se login karein; yahan login session chahiye.'; return; }
+  try {
+    const s = await getDoc(doc(db, 'appConfig', 'team'));
+    if (!s.exists() || !(s.data().adminUids || []).includes(u.uid)) { $('status').textContent = 'Access denied: Vikka Team only.'; return; }
+    $('status').textContent = 'Team verified ✅';
+    $('formCard').classList.remove('hidden'); $('listCard').classList.remove('hidden');
+    await refreshList();
+    const st = await aheadStatus(), firstMissing = st.find((x) => !x.exists);
+    await loadForDate(firstMissing ? firstMissing.date : istDate(1));
+    await refreshReminder();
+  } catch (e) {
+    $('status').textContent = e.code === 'permission-denied' ? 'Access denied: Vikka Team only.' : 'Access check error: ' + e.message;
+  }
+});
+
+$('date').addEventListener('change', () => { if (isDateStr($('date').value)) loadForDate($('date').value); });
+$('newBtn').addEventListener('click', () => { const d = addDaysStr($('date').value || istDate(0), 1); loadForDate(d); });
+
+$('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const date = $('date').value;
+  if (!isDateStr(date)) return;
+  $('saveBtn').disabled = true;
+  try {
+    await setDoc(doc(db, 'dailyAffairs', date), {
+      date, dateNum: dateNum(date), title: $('title').value.trim(), body: $('body').value.trim(),
+      source: $('source').value.trim(), publishedBy: auth.currentUser.uid, updatedAt: serverTimestamp()
+    });
+    $('status').textContent = date > istDate(0)
+      ? `✅ Schedule ho gayi — ${niceDate(date)} ko apne aap students ko dikhegi.`
+      : '✅ Save ho gayi — students ko dikh rahi hai.';
+    await refreshList(); await refreshReminder();
+  } catch (err) { $('status').textContent = 'Save nahi hui: ' + err.message; }
+  $('saveBtn').disabled = false;
+});
+</script>
+</body>
+</html>

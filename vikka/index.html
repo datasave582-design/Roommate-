@@ -21,7 +21,7 @@
   /* 9 tabs: let the mobile bar scroll sideways instead of squeezing */
   .bottom-nav{overflow-x:auto;scrollbar-width:none;}
   .bottom-nav::-webkit-scrollbar{display:none;}
-  .nav-item{min-width:62px;}
+  .nav-item{min-width:62px;position:relative;}
   .ad-prev{max-width:100%;border-radius:12px;margin:8px 0;display:block;max-height:120px;object-fit:cover;}
 </style>
 </head>
@@ -66,7 +66,15 @@
       <div class="stat-grid" id="statGrid"></div>
       <div class="section-title">⬇ Data export (CSV)</div>
       <div class="card"><div class="person-meta" style="margin-bottom:10px;">Users, Rooms, PG/Malik aur Gifts ki 4 CSV files ek saath (Excel me khulti hain).</div><button class="btn btn-primary" id="exportAll">Sab export karo</button></div>
-      <div class="section-title">📰 Daily Current Affairs</div><div class="card"><p class="person-meta">Roz ek current affairs post publish ya update karein.</p><a class="btn btn-primary" href="daily-affairs.html" style="display:block;text-align:center;text-decoration:none">Daily Current Affairs Publish</a></div>
+      <div class="section-title">📰 Daily Current Affairs</div>
+      <div class="card">
+        <div id="affReminder" class="person-meta">Check ho raha hai…</div>
+        <p class="person-meta" style="margin:10px 0;">Aage ki kisi bhi date ki current affairs pehle se daal sakte hain — us date par apne aap students ko dikhne lagti hai.</p>
+        <a class="btn btn-primary" href="daily-affairs.html" style="display:block;text-align:center;text-decoration:none">📅 Current Affairs add / schedule karein</a>
+        <button class="btn btn-outline" id="affNotifyBtn" style="margin-top:8px;display:none;">🔔 Reminder notification ON karo</button>
+      </div>
+      <div class="section-title">🛒 Ad Orders</div>
+      <div class="card"><div id="ordersAlert" class="person-meta">Check ho raha hai…</div></div>
       <div class="section-title">Mock tests</div>
       <div class="card person-meta" style="font-size:.88rem;line-height:1.5;">
         Practice tab hata diya gaya hai, isliye ab app me naya mock banane ka option nahi hai.
@@ -124,12 +132,19 @@
           <div class="person-meta">OFF: koi ad nahi dikhta, app pehle jaisa. ON: active ads home, room, study aur malik page par dikhte hain.</div></div>
         <button class="btn btn-primary" id="adsToggle" style="width:auto;padding:10px 16px;">…</button>
       </div>
-      <div class="section-title">➕ Naya ad</div>
+      <div class="section-title">➕ Naya ad (aap kitne bhi ad ek saath chala sakte hain)</div>
       <div class="card">
         <div class="field"><label>Title *</label><input type="text" id="adTitle" maxlength="80" placeholder="e.g. Sharma Coaching — 20% off"></div>
         <div class="field"><label>Chhota text (optional)</label><input type="text" id="adText" maxlength="160"></div>
-        <div class="field"><label>Banner image link (https, optional)</label><input type="url" id="adImage" placeholder="https://…/banner.jpg"></div>
-        <div class="field"><label>Click par kholne ka link (optional)</label><input type="url" id="adLink" placeholder="https://…"></div>
+        <div class="field"><label>Price / offer (optional)</label><input type="text" id="adPrice" maxlength="40" placeholder="e.g. ₹199 only"></div>
+        <div class="field"><label>🖼️ Image upload karein (file se)</label><input type="file" id="adFile" accept="image/png,image/jpeg,image/webp">
+          <img id="adFilePrev" class="ad-prev hidden" alt="">
+          <div class="person-meta" id="adFileInfo">Photo apne aap chhoti (compress) ho jati hai.</div></div>
+        <div class="field"><label>ya Image ka link (https, optional)</label><input type="url" id="adImage" placeholder="https://…/banner.jpg"></div>
+        <div class="field"><label>🌐 Website link (ad par click karne par yahan khulega, optional)</label><input type="url" id="adLink" placeholder="https://…"></div>
+        <div class="field"><label>Students kya kar sakein</label>
+          <div class="chip-group" id="adOrderChip"><div class="chip active" data-o="1">🛒 Direct Order button</div></div>
+          <div class="person-meta">ON: ad par "Order karo" button aayega. Student ka naam, mobile, address aur location aapko Orders tab me mil jayega.</div></div>
         <div class="field"><label>Kahan dikhana hai</label>
           <div class="chip-group" id="adPlaces">
             <div class="chip active" data-p="home">Home page</div>
@@ -141,6 +156,21 @@
       </div>
       <div class="section-title">Mere ads</div>
       <div id="adsList" class="card"></div>
+    </section>
+
+    <!-- Ad Orders -->
+    <section id="tab-orders" class="hidden">
+      <div class="section-title" style="margin-top:0;">🛒 Ad Orders (students ke direct order)</div>
+      <button class="btn btn-outline" id="exportOrders" style="width:auto;padding:8px 14px;margin-bottom:12px;">⬇ Export CSV</button>
+      <div class="chip-group" id="orderFilter" style="margin-bottom:14px;">
+        <div class="chip active" data-st="new">🆕 Naye</div>
+        <div class="chip" data-st="confirmed">✅ Confirm</div>
+        <div class="chip" data-st="delivered">📦 Delivered</div>
+        <div class="chip" data-st="cancelled">❌ Cancel</div>
+        <div class="chip" data-st="">Sab</div>
+      </div>
+      <div id="ordersList" class="card"></div>
+      <div class="person-meta" style="margin-top:6px;">Location student ke phone se li gayi hoti hai — 📍 Map button se seedha Google Maps khulta hai. Call / WhatsApp se student se baat karein.</div>
     </section>
 
     <!-- Gifts -->
@@ -240,6 +270,7 @@
     <div class="nav-item" data-tab="rooms"><div class="nav-icon">🏠</div>Rooms</div>
     <div class="nav-item" data-tab="landlords"><div class="nav-icon">🏘️</div>PG/Malik</div>
     <div class="nav-item" data-tab="ads"><div class="nav-icon">📢</div>Ads</div>
+    <div class="nav-item" data-tab="orders"><div class="nav-icon">🛒</div>Orders<span class="badge-dot hidden" id="ordersDot"></span></div>
     <div class="nav-item" data-tab="gifts"><div class="nav-icon">🎁</div>Gifts</div>
     <div class="nav-item" data-tab="cable"><div class="nav-icon">🔌</div>Cable</div>
     <div class="nav-item" data-tab="refer"><div class="nav-icon">🤝</div>Refer</div>
