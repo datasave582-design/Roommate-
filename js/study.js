@@ -1,4 +1,4 @@
-// study.js — Study Hub: goals + syllabus, daily tasks with time, morning motivation,
+// study.js — Study Hub: goals + syllabus, daily tasks with time, morning reminder,
 // typing speed test, notes, mock-test log and progress. Data is private per user:
 // users/{uid}/study_* (see firestore.rules).
 import { db, ROOT_PATH } from "./firebase-config.js";
@@ -25,24 +25,6 @@ const EXAMS = {
   "JEE": T("Physics:Mechanics,Electrodynamics,Optics,Modern Physics;Chemistry:Physical,Organic,Inorganic;Maths:Algebra,Calculus,Coordinate Geometry,Trigonometry"),
   "Custom Goal": {}
 };
-
-const QUOTES = [
-  ["Aaj ka ek ghanta, kal ki kamyabi ki neev hai.", "Subah ki shuruaat"],
-  ["Jo aaj mehnat karta hai, kal uska naam hota hai.", "Focus"],
-  ["Discipline hi motivation se bada hota hai. Bas shuru karo.", "Habit"],
-  ["Chhote chhote din milke bada result banate hain.", "Consistency"],
-  ["Phone side me rakho, kitab haath me lo. 25 minute sirf apne sapne ke liye.", "Focus"],
-  ["Haar tab hoti hai jab aap padhna chhod dete ho, fail hone se nahi.", "Himmat"],
-  ["Aaj jitna padhoge, exam hall me utna hi confidence milega.", "Confidence"],
-  ["Perfect din ka wait mat karo. Aaj ka din hi sahi din hai.", "Action"],
-  ["Roz 1% behtar bano. Saal bhar me tum alag insaan ho.", "Growth"],
-  ["Tumhare maa-baap ki umeed aur tumhara sapna, dono aaj ki padhai me hain.", "Prerna"],
-  ["Kal ka bahana aaj ki mehnat se chhota hota hai.", "Mehnat"],
-  ["Mushkil topic hi tumhe baaki sabse alag banata hai.", "Challenge"],
-  ["Revision ka ek ghanta, naye topic ke do ghante barabar hai.", "Revision"],
-  ["Thakna theek hai, rukna nahi. Break lo, phir wapas aao.", "Himmat"],
-  ["Selection ek din me nahi hota, par uski taiyari roz hoti hai.", "Safar"]
-];
 
 // ---------- helpers ----------
 const pad = (n) => String(n).padStart(2, "0");
@@ -124,7 +106,7 @@ export function mountStudy(root, user) {
       let seen = null; try { seen = localStorage.getItem("stMorning"); } catch (e) { /* ignore */ }
       if (prefs.morningTime === now && seen !== today) {
         try { localStorage.setItem("stMorning", today); } catch (e) { /* ignore */ }
-        notify("🌅 Good Morning!", quoteOfDay()[0]);
+        notify("Study reminder", "Aaj ke missions check karo.");
       }
       if (now === "20:00") {
         let sd = null; try { sd = localStorage.getItem("stDrift"); } catch (e) { /* ignore */ }
@@ -133,7 +115,6 @@ export function mountStudy(root, user) {
       }
     }
   }, 20000);
-  const quoteOfDay = () => QUOTES[Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 864e5) % QUOTES.length];
 
   // ---------- sheet ----------
   function openSheet(html) {
@@ -180,19 +161,18 @@ export function mountStudy(root, user) {
     const today=ds(), tasks=S.study_tasks.filter(t=>t.date===today).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
     const done=tasks.filter(t=>t.done).length, pct=tasks.length?Math.round(done*100/tasks.length):0;
     const h=new Date().getHours(), greet=h<12?"Good Morning":h<17?"Good Afternoon":"Good Evening";
-    const [q,tag]=quoteOfDay();
-    return `<div class="st-morning"><div class="hi">${greet}, ${esc(user.displayName||"Student")} 👋</div><div class="q">“${esc(q)}”</div><div class="a">— ${tag}</div></div>
+    return `<div class="st-morning"><div class="hi">${greet}, ${esc(user.displayName||"Student")}</div></div>
       ${giftBanner()}
       <div class="stat-grid"><div class="stat-card"><div class="label">🔥 Study Streak</div><div class="value">${streak()} din</div></div><div class="stat-card"><div class="label">⌨️ Typing Best (WPM)</div><div class="value" style="font-size:1.05rem">${typBestText()}</div></div></div>
       <div class="card"><div class="st-row"><div class="st-ring" style="--p:${pct}"><span>${pct}%</span></div><div style="flex:1"><b>Daily Study Mission</b><div class="person-meta">${done}/${tasks.length} missions complete</div></div><button class="btn btn-primary" style="width:auto;padding:10px 14px" data-act="taskAdd">+ Mission</button></div></div>
       <div class="card">${tasks.length?tasks.map(taskRow).join(""):`<div class="empty-state" style="padding:20px"><div class="emoji">🎯</div>Aaj ka mission add karein.</div>`}</div>
-      <div class="card"><b>📰 Aaj ki Current Affairs</b><p class="person-meta">Vikka Team ki daily post padhne ke liye Current Affairs tab kholen.</p><button class="btn btn-outline" data-act="tab" data-v="affairs">Current Affairs padhein</button></div>
+      <div class="card"><b>📰 Current Affairs</b><button class="btn btn-outline" data-act="tab" data-v="affairs">Current Affairs padhein</button></div>
       <div class="card"><div style="font-weight:700;margin-bottom:8px">⏰ Reminders</div>
-        <div class="field"><label>Subah ki motivation ka time</label><input type="time" id="stMorn" value="${prefs.morningTime}"></div>
+        <div class="field"><label>Subah ke reminder ka time</label><input type="time" id="stMorn" value="${prefs.morningTime}"></div>
         <button class="btn btn-outline" data-act="notifOn">🔔 Notifications ON karo</button>
-        <div class="person-meta" style="margin-top:8px">Mission ke time par reminder tab aata hai jab app khula ho ya install ho.</div></div>
-      <div class="card"><b>🔄 Revision Reminder</b><p class="person-meta">Revision ke liye alag mission banayein aur time set karein, reminder usi schedule ke mutabik aayega.</p><button class="btn btn-outline" data-act="taskAdd">+ Revision Mission</button></div>
-      <div class="card"><b>⌨️ Typing Speed Test</b><p class="person-meta">Hindi ya English me apni typing speed (WPM) aur accuracy check karein.</p><button class="btn btn-outline" data-act="tab" data-v="typing">Typing Test shuru karein</button></div>`;
+        <div class="person-meta" style="margin-top:8px">Reminder tab aata hai jab app khula ho ya install ho.</div></div>
+      <div class="card"><b>🔄 Revision Reminder</b><p class="person-meta">Revision ka alag mission banao aur time set karo.</p><button class="btn btn-outline" data-act="taskAdd">+ Revision Mission</button></div>
+      <div class="card"><b>⌨️ Typing Speed Test</b><p class="person-meta">Hindi ya English me WPM aur accuracy check karo.</p><button class="btn btn-outline" data-act="tab" data-v="typing">Typing Test shuru karein</button></div>`;
   }
 
   const taskRow = (t) => `<div class="st-task"><button class="st-check ${t.done ? "on" : ""}" data-act="taskDone" data-id="${t.id}">${t.done ? "✓" : ""}</button>
@@ -204,7 +184,7 @@ export function mountStudy(root, user) {
       const p = goalPct(g), n = S.study_topics.filter((x) => x.goalId === g.id).length;
       return `<div class="card" data-act="goalOpen" data-id="${g.id}"><div class="row"><div><div style="font-weight:700">${esc(g.title)}</div><div class="person-meta">${esc(g.exam)} · ${n} topics${g.targetDate ? " · " + g.targetDate : ""}</div></div><span class="pill pill-green">${p}%</span></div><div class="st-bar" style="margin-top:12px"><i style="width:${p}%"></i></div></div>`;
     }).join("");
-    return `<button class="btn btn-primary" data-act="goalAdd" style="margin-bottom:14px">🎯 Naya Goal Set Karo</button>${list || `<div class="empty-state"><div class="emoji">🎯</div>Abhi koi goal nahi.<br>UPSC, IPS, SSC, UPSSSC, Banking, NEET, JEE ya apna Custom goal banao.</div>`}`;
+    return `<button class="btn btn-primary" data-act="goalAdd" style="margin-bottom:14px">🎯 Naya Goal Set Karo</button>${list || `<div class="empty-state"><div class="emoji">🎯</div>Abhi koi goal nahi.</div>`}`;
   }
 
   function goalSheet(id) {
@@ -230,15 +210,14 @@ export function mountStudy(root, user) {
   }
 
   function vTools() {
-    return `<div class="card"><div style="font-weight:800;font-size:1.05rem">🧰 Vikka Tools</div><div class="person-meta" style="margin:5px 0 12px">PDF, photo aur exam preparation ke useful tools. Files browser me process hoti hain; server par upload nahi hoti.</div>
+    return `<div class="card"><div style="font-weight:800;font-size:1.05rem">🧰 Vikka Tools</div><div class="person-meta" style="margin:5px 0 12px">PDF, photo aur exam ke tools. Files aapke device par hi process hoti hain.</div>
       <div class="st-tool-grid">
-        <a class="st-tool" href="${ROOT_PATH}tools/index.html#pdf"><span>📄</span><b>PDF Tools</b><small>Merge, Split, Image to PDF</small></a>
+        <a class="st-tool" href="${ROOT_PATH}tools/index.html#pdf"><span>📄</span><b>PDF Tools</b><small>Merge, Split, Scan to PDF</small></a>
         <a class="st-tool" href="${ROOT_PATH}tools/index.html#image"><span>🖼️</span><b>Image Resize</b><small>Resize, compress, JPG / PNG</small></a>
         <a class="st-tool" href="${ROOT_PATH}tools/index.html#exam"><span>🪪</span><b>Exam Photo</b><small>Photo / signature KB dropdown</small></a>
         <a class="st-tool" href="${ROOT_PATH}tools/index.html#strip"><span>🏷️</span><b>Photo + Name/Date</b><small>Form wali strip photo</small></a>
         <a class="st-tool" href="${ROOT_PATH}tools/index.html#calculators"><span>🧮</span><b>Calculators</b><small>Percentage, age, marks, CGPA</small></a>
       </div>
-      <div class="person-meta" style="margin-top:12px">Privacy: selected files aapke device par hi process hoti hain. PDF merge/split ke liye pehli baar internet connection par library load ho sakti hai.</div>
     </div>`;
   }
 
@@ -284,14 +263,14 @@ export function mountStudy(root, user) {
     const mins = sum([...Array(7)].map((_, i) => ds(addDays(-i))), (d) => minsOn(d));
     const act = activeDays(), days = [...Array(7)].filter((_, i) => act.has(ds(addDays(-i)))).length;
     const score = Math.round(40 * tr + 40 * Math.min(1, mins / tgt) + 20 * days / 7);
-    return { score, label: score >= 70 ? "✅ Track par ho, aise hi chalte raho" : score >= 40 ? "⚠️ Thoda bhatak rahe ho, focus badhao" : "🚨 Goal se bhatak gaye — aaj se wapas track par aao", color: score >= 70 ? "var(--green)" : score >= 40 ? "var(--orange)" : "var(--red)" };
+    return { score, label: score >= 70 ? "Track par ho" : score >= 40 ? "Thoda bhatak rahe ho" : "Goal se bhatak gaye", color: score >= 70 ? "var(--green)" : score >= 40 ? "var(--orange)" : "var(--red)" };
   }
   function alerts() {
     const a = [], today = ds(), g = primary(), now = new Date();
     const over = S.study_tasks.filter((t) => t.date < today && !t.done).length;
-    if (over >= 3) a.push(["orange", `${over} purane tasks chhoot gaye. Aaj unhe nipta lo ya naye din par daalo.`]);
+    if (over >= 3) a.push(["orange", `${over} purane tasks pending hain.`]);
     const last = [...activeDays()].sort().pop();
-    if (last) { const gap = Math.floor((new Date(today) - new Date(last)) / 864e5); if (gap >= 2) a.push(["red", `${gap} din se koi padhai record nahi hui. Aaj ek mission complete karke streak wapas shuru karo.`]); }
+    if (last) { const gap = Math.floor((new Date(today) - new Date(last)) / 864e5); if (gap >= 2) a.push(["red", `${gap} din se koi padhai record nahi hui.`]); }
     if (g && g.targetDate) {
       const left = Math.ceil((new Date(g.targetDate) - new Date(today)) / 864e5), tp = S.study_topics.filter((t) => t.goalId === g.id), rem = tp.filter((t) => t.status !== "done").length;
       const recent = tp.filter((t) => t.doneAt && t.doneAt > Date.now() - 14 * 864e5).length / 14, need = left > 0 ? rem / left : 0;
@@ -302,7 +281,7 @@ export function mountStudy(root, user) {
     const top = Object.entries(by).sort((x, y) => y[1] - x[1])[0];
     if (tot >= 120 && top && top[1] / tot > 0.7 && subjects().length > 3) a.push(["orange", `Zyada time sirf "${top[0]}" par ja raha hai. Baaki subjects ko bhi time do.`]);
     const wt = weakPlanTopics();
-    if (wt.length) a.push(["orange", `🧭 Kamzor topics mile: ${wt.slice(0, 2).map((x) => x.t).join(", ")}. Progress tab me padhai ka plan dekho.`]);
+    if (wt.length) a.push(["orange", `Kamzor topics: ${wt.slice(0, 2).map((x) => x.t).join(", ")}. Plan Progress tab me hai.`]);
     return a;
   }
   const alertsHtml = () => alerts().map(([l, t]) => `<div class="st-alert ${l}">${l === "red" ? "🚨" : "⚠️"} ${esc(t)}</div>`).join("");
@@ -316,12 +295,12 @@ export function mountStudy(root, user) {
   // ---------- 🎁 team gifts (Weekly Champion → claim; gift decided by the team) ----------
   function giftBanner() {
     const n = weekStats().list.filter((w) => !claims.some((c) => c.week === w.k)).length;
-    return n ? `<div class="st-alert green">🎁 ${n} gift unlock hai! Progress tab me ${TEAM} Team se claim karo.</div>` : "";
+    return n ? `<div class="st-alert green">${n} gift unlock hai. Progress tab me claim karo.</div>` : "";
   }
   function giftCard() {
     const ws = weekStats().list;
     return `<div class="card"><div style="font-weight:700">🎁 ${TEAM} Team Gift</div>
-    <div class="person-meta" style="margin:6px 0 10px">Har ⭐ Weekly Champion hafte par ${TEAM} Team ki taraf se gift milta hai. Kaunsa gift milega, ye ${TEAM} Team decide karegi.${giftCfg.message ? ` <b>${esc(giftCfg.message)}</b>` : ""}</div>
+    <div class="person-meta" style="margin:6px 0 10px">Har Weekly Champion par ${TEAM} Team gift deti hai.${giftCfg.message ? ` <b>${esc(giftCfg.message)}</b>` : ""}</div>
     ${ws.map((w) => { const c = claims.find((x) => x.week === w.k); return `<div class="person-row"><div><div class="person-name">Hafta ${w.k}</div><div class="person-meta">${w.d}/${w.n} tasks complete</div></div>${c ? `<span class="pill ${c.status === "sent" ? "pill-green" : "pill-orange"}">${c.giftNote ? esc(c.giftNote) : c.status === "sent" ? "Gift bhej diya ✅" : "Request bheji ⏳"}</span>` : `<button class="btn btn-primary" style="width:auto;padding:8px 14px" data-act="giftClaim" data-v="${w.k}">🎁 Claim</button>`}</div>`; }).join("") || '<div class="person-meta">Ek hafte me 5+ tasks plan karke 80% complete karo — gift unlock ho jayega.</div>'}</div>`;
   }
 
@@ -352,8 +331,8 @@ export function mountStudy(root, user) {
   function planCard() {
     const w = weakPlanTopics();
     return `<div class="card"><div style="font-weight:700">🧭 Meri Padhai Ka Plan</div>` + (w.length
-      ? `<div class="person-meta" style="margin:6px 0 10px">Ye topics kamzor mile — pehle inpar kaam karo:</div>` + w.map((x) => `<div class="person-row"><div><div class="person-name">${esc(x.t)}</div><div class="person-meta">${x.me != null ? `Aapka accuracy ${x.me}%` : ""}${x.me != null && x.all != null ? " · " : ""}${x.all != null ? `Sab students ka ${x.all}%` : ""}</div></div><span class="pill pill-red">Weak</span></div>`).join("") + `<div class="person-meta" style="margin:10px 0">7 din ka plan: roz subah 7 baje revision (45 min) + shaam 6 baje practice (30 min), aakhri din revision.</div><button class="btn btn-primary" data-act="planApply">📌 Plan Tasks me jodo</button>`
-      : '<div class="person-meta" style="margin:6px 0">Mock test ka score Progress me jodo. Jaise hi kamzor topics milenge, yahan unka plan banega. Sab students ke kamzor topics bhi isme judte hain.</div>') + `</div>`;
+      ? `<div class="person-meta" style="margin:6px 0 10px">Pehle in topics par kaam karo:</div>` + w.map((x) => `<div class="person-row"><div><div class="person-name">${esc(x.t)}</div><div class="person-meta">${x.me != null ? `Aapka accuracy ${x.me}%` : ""}${x.me != null && x.all != null ? " · " : ""}${x.all != null ? `Sab students ka ${x.all}%` : ""}</div></div><span class="pill pill-red">Weak</span></div>`).join("") + `<div class="person-meta" style="margin:10px 0">7 din ka plan: roz subah 7 baje revision (45 min) + shaam 6 baje practice (30 min), aakhri din revision.</div><button class="btn btn-primary" data-act="planApply">📌 Plan Tasks me jodo</button>`
+      : '<div class="person-meta" style="margin:6px 0">Mock test ka score jodo, kamzor topics yahan dikhenge.</div>') + `</div>`;
   }
 
   // ---------- ⌨️ Typing Speed Test (English + हिन्दी) ----------
@@ -404,7 +383,7 @@ export function mountStudy(root, user) {
     const hi = typ.lang === "hi", b = typBest();
     const spans = typ.words.map((w, i) => `<span class="tp-w${i === 0 ? " cur" : ""}">${esc(w)}</span>`).join(" ");
     return `<div class="card"><div style="font-weight:800;font-size:1.05rem">⌨️ Typing Speed Test</div>
-      <div class="person-meta" style="margin:5px 0 12px">Neeche likha text dekh kar type karo. Pehla akshar dabate hi timer shuru hoga. Har word ke baad Space dabao.</div>
+      <div class="person-meta" style="margin:5px 0 12px">Pehla akshar dabate hi timer shuru hota hai. Har word ke baad Space dabao.</div>
       <div class="field"><label>Bhasha</label><div class="chip-group">
         <div class="chip ${hi ? "" : "active"}" data-act="typLang" data-v="en">English</div>
         <div class="chip ${hi ? "active" : ""}" data-act="typLang" data-v="hi">हिन्दी</div></div></div>
@@ -415,7 +394,7 @@ export function mountStudy(root, user) {
       <div class="tp-box ${hi ? "tp-hi" : ""}" id="tpBox" data-act="typFocus" lang="${hi ? "hi" : "en"}">${spans}</div>
       <input id="tpIn" class="tp-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="${hi ? "hi" : "en"}" placeholder="${hi ? "यहाँ टाइप करो…" : "Type here…"}">
       <div class="st-btns"><button class="btn btn-outline" data-act="typNew">🔄 Naya Text</button></div>
-      ${hi ? '<div class="person-meta" style="margin-top:10px">Hindi type karne ke liye phone ya computer ka Hindi (Devanagari) keyboard on karo.</div>' : ""}</div>`;
+      ${hi ? '<div class="person-meta" style="margin-top:10px">Hindi keyboard on karo.</div>' : ""}</div>`;
   }
   function typBind() { const i = document.getElementById("tpIn"); if (i && !typ.done) setTimeout(() => i.focus({ preventScroll: true }), 0); }
 
@@ -513,7 +492,7 @@ export function mountStudy(root, user) {
       <div class="field"><label>Goal ka naam</label><input id="gTitle" placeholder="Jaise: UPSC 2027 Prelims"></div>
       <div class="field"><label>Exam ki date (optional)</label><input type="date" id="gDate"></div>
       <div class="field"><label>Roz kitne ghante padhna hai?</label><input type="number" id="gHrs" value="6" min="1" max="16"></div>
-      <div class="person-meta" style="margin-bottom:12px">Syllabus ke topics apne aap judd jayenge, aap baad me edit kar sakte ho.</div>
+      <div class="person-meta" style="margin-bottom:12px">Syllabus ke topics apne aap jud jayenge.</div>
       <button class="btn btn-primary" id="gSave">Goal Banao</button>`);
     o.querySelector("#gSave").onclick = busy(async () => {
       const exam = v("gEx"), title = v("gTitle") || exam;
@@ -564,7 +543,7 @@ export function mountStudy(root, user) {
       if (a === "tab") { tab = el.dataset.v; render(); }
       else if (a === "taskAdd") taskForm();
       else if (a === "taskDone") { const t = S.study_tasks.find((x) => x.id === id); await upd("study_tasks", id, { done: !t.done });
-        if (!t.done) { const w = weekStats().cur; showToast(w.n >= 5 && w.d / w.n < 0.8 && (w.d + 1) / w.n >= 0.8 && wk(t.date) === wk(ds()) ? `🏆 Weekly Champion! ⭐ badge + 🎁 ${TEAM} Team gift unlock — Progress tab me claim karo` : "Shabaash! 💪"); } }
+        if (!t.done) { const w = weekStats().cur; showToast(w.n >= 5 && w.d / w.n < 0.8 && (w.d + 1) / w.n >= 0.8 && wk(t.date) === wk(ds()) ? "Weekly Champion! Gift unlock hua — Progress tab me claim karo" : "Mission complete"); } }
       else if (a === "taskDel") { await del("study_tasks", id); }
       else if (a === "goalAdd") goalForm();
       else if (a === "goalOpen") { openSheet(goalSheet(id)); openGoal = id; }
