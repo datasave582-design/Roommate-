@@ -45,6 +45,8 @@ async function reverseGeocode(lat, lng) {
   } catch (e) { return null; }
 }
 
+const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+
 async function loadSaved(user) {
   const out = { name: user.displayName || "", phone: "", email: user.email || "", address: "", city: "", pincode: "" };
   try {
@@ -84,23 +86,24 @@ export async function openAdOrder(ad) {
   const user = auth.currentUser;
   if (!user) return loginSheet(ad);
 
-  const { $, close } = overlay(`<div class="center-loader" style="min-height:120px;"><div class="dim-spinner"></div></div>`);
-  const saved = await loadSaved(user);
+  const { $, close } = overlay("");
+  const sheet = $(".sheet");
   let pos = null;
+  const saved = { name: user.displayName || "", phone: "", email: user.email || "", address: "", city: "", pincode: "" };
 
-  const sheet = $(".sheet") || document.querySelector(".overlay .sheet");
+  try {
   sheet.innerHTML = `
     <div class="sheet-title">🛒 ${escapeHtml(ad.title || "Order")}</div>
     ${ad.price ? `<div class="ord-price">${escapeHtml(ad.price)}</div>` : ""}
     <div id="odErr" class="auth-error hidden"></div>
     <form id="odForm" novalidate>
       <div class="field"><label>Naam</label><input type="text" id="odName" maxlength="80" required value="${escapeHtml(saved.name)}"></div>
-      <div class="field"><label>Mobile number</label><input type="tel" id="odPhone" maxlength="10" inputmode="numeric" required value="${escapeHtml(saved.phone)}"></div>
+      <div class="field"><label>Mobile number</label><input type="tel" id="odPhone" maxlength="10" inputmode="numeric" required></div>
       <div class="ord-loc" id="odLoc">📍 Location le rahe hain… (permission "Allow" karein)</div>
-      <div class="field"><label>Poora address</label><textarea id="odAddr" rows="3" maxlength="250" required placeholder="Ghar / gali / area">${escapeHtml(saved.address)}</textarea></div>
+      <div class="field"><label>Poora address</label><textarea id="odAddr" rows="3" maxlength="250" required placeholder="Ghar / gali / area"></textarea></div>
       <div style="display:flex;gap:10px;">
-        <div class="field" style="flex:1;"><label>Sheher</label><input type="text" id="odCity" maxlength="60" required value="${escapeHtml(saved.city)}"></div>
-        <div class="field" style="flex:1;"><label>Pincode</label><input type="text" id="odPin" maxlength="6" inputmode="numeric" required value="${escapeHtml(saved.pincode)}"></div>
+        <div class="field" style="flex:1;"><label>Sheher</label><input type="text" id="odCity" maxlength="60" required></div>
+        <div class="field" style="flex:1;"><label>Pincode</label><input type="text" id="odPin" maxlength="6" inputmode="numeric" required></div>
       </div>
       <div style="display:flex;gap:10px;">
         <div class="field" style="width:90px;"><label>Quantity</label><input type="number" id="odQty" min="1" max="20" value="1"></div>
@@ -110,6 +113,16 @@ export async function openAdOrder(ad) {
       <button type="button" class="btn btn-outline" id="odCancel" style="margin-top:10px;">Band karo</button>
     </form>
     <div style="margin-top:14px;"><button type="button" class="btn-text" id="odHist">📦 Meri pichhli orders dekho</button><div id="odHistBox" class="ord-hist hidden"></div></div>`;
+  } catch (e) { sheet.innerHTML = `<p>Order sheet nahi khul payi.</p><button class="btn btn-outline" id="odX">Band karo</button>`; sheet.querySelector("#odX").onclick = close; return; }
+
+  // naam / mobile / address pehle se save ho to apne aap bhar do (form pehle hi dikh chuka hai, isliye yahan atakne ka darr nahi)
+  const fillSaved = async () => {
+    const got = await withTimeout(loadSaved(user), 8000);
+    if (!got || !document.body.contains(sheet)) return;
+    Object.assign(saved, got);
+    const set = (id, v) => { const el = sheet.querySelector(id); if (el && !el.value.trim() && v) el.value = v; };
+    set("#odName", saved.name); set("#odPhone", saved.phone); set("#odAddr", saved.address); set("#odCity", saved.city); set("#odPin", saved.pincode);
+  };
 
   const q = (s) => sheet.querySelector(s);
   const err = (m) => { q("#odErr").textContent = m; q("#odErr").classList.remove("hidden"); q("#odErr").scrollIntoView({ block: "nearest" }); };
@@ -117,6 +130,7 @@ export async function openAdOrder(ad) {
 
   // ---- location apne aap ----
   const locBox = q("#odLoc");
+  const savedP = fillSaved();   // saved address aur location saath-saath; geocode saved data ke baad hi khali dabbe bharta hai
   async function fetchLoc() {
     locBox.textContent = "📍 Location le rahe hain… (permission \"Allow\" karein)";
     pos = await getPosition();
@@ -126,6 +140,7 @@ export async function openAdOrder(ad) {
       return;
     }
     locBox.innerHTML = `✅ Location mil gayi (±${pos.acc || "?"} m) — Vikka Team ko map par dikhegi.`;
+    await savedP;
     if (!q("#odAddr").value.trim() || !q("#odCity").value.trim() || !q("#odPin").value.trim()) {
       const g = await reverseGeocode(pos.lat, pos.lng);
       if (g && document.body.contains(sheet)) {
