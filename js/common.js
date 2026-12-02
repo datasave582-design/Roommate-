@@ -119,8 +119,45 @@ export function dateToInputValue(ts) {
 // under a sub-path (e.g. GitHub Project Pages: username.github.io/repo-name/).
 const SITE_ROOT = new URL("..", import.meta.url).href;
 if ("serviceWorker" in navigator) {
+  // Naya version aate hi (service worker badalne par) "Update karein" banner dikhao. Pehli baar install par nahi dikhta.
+  const hadController = !!navigator.serviceWorker.controller;
+  let updateShown = false;
+  function showUpdateBanner() {
+    if (updateShown || document.getElementById("__updBar")) return;
+    updateShown = true;
+    const bar = document.createElement("div");
+    bar.id = "__updBar";
+    bar.style.cssText = "position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:9999;display:flex;align-items:center;gap:10px;background:#17163A;color:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:.88rem;font-weight:700;";
+    bar.innerHTML = '<span style="flex:1;">🔄 App ka naya version aaya hai</span>'
+      + '<button id="__updGo" style="background:#FFB43A;color:#17163A;border:none;border-radius:12px;padding:9px 14px;font-weight:800;font-family:inherit;">Update karein</button>'
+      + '<button id="__updX" aria-label="Baad me" style="background:none;border:none;color:#fff;font-size:1.1rem;padding:4px 6px;">✕</button>';
+    document.body.appendChild(bar);
+    document.getElementById("__updGo").onclick = () => location.reload();
+    document.getElementById("__updX").onclick = () => { bar.remove(); updateShown = false; };
+  }
+  // Naya version aane par: agar student kuch type / order nahi kar raha to app apne aap update ho jata hai,
+  // warna (type karte waqt) banner dikhta hai taaki likha hua na ja'ye.
+  const busy = () => {
+    const a = document.activeElement;
+    return (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || !!document.querySelector(".overlay .sheet");
+  };
+  function autoUpdate() {
+    if (!busy()) {
+      const t = document.createElement("div");
+      t.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:9999;background:#17163A;color:#fff;border-radius:16px;padding:12px 16px;font-size:.88rem;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.3);";
+      t.textContent = "🔄 Naya version aaya — app update ho raha hai…";
+      document.body.appendChild(t);
+      setTimeout(() => { if (busy()) { t.remove(); showUpdateBanner(); } else location.reload(); }, 1500);
+    } else showUpdateBanner();
+  }
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) autoUpdate(); });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register(SITE_ROOT + "service-worker.js").catch(() => {});
+    navigator.serviceWorker.register(SITE_ROOT + "service-worker.js").then((reg) => {
+      // naya deploy dhundhne ke liye: har 30 min aur app wapas khulne par
+      const check = () => reg.update().catch(() => {});
+      setInterval(check, 30 * 60000);
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+    }).catch(() => {});
   });
 }
 let deferredInstallPrompt = null;
