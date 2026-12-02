@@ -405,27 +405,69 @@ service cloud.firestore {
     }
 
     // ads/{adId} — banners the Vikka Team runs to earn revenue. Public read (home page shows them before login).
-    // Only the team creates / pauses / deletes. A signed-in viewer may only bump `clicks` by exactly 1.
+    // Team can run MANY ads at once. Image = uploaded file (imageData, compressed data-URL) or an https link.
+    // orderEnabled = students can order directly (adOrders below). A signed-in viewer may only bump `clicks` by exactly 1.
     // Master switch: appConfig/features.adsEnabled (OFF = nothing is shown, layout as before).
     match /ads/{adId} {
       allow read: if true;
       allow create: if isTeam()
-        && request.resource.data.keys().hasOnly(["title", "text", "imageUrl", "linkUrl", "placements", "active", "clicks", "createdAt", "updatedAt"])
+        && request.resource.data.keys().hasOnly(["title", "text", "imageUrl", "imageData", "linkUrl", "placements", "orderEnabled", "price", "active", "clicks", "createdAt", "updatedAt"])
         && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
         && request.resource.data.text is string && request.resource.data.text.size() <= 160
         && request.resource.data.imageUrl is string && request.resource.data.imageUrl.size() <= 500
         && (request.resource.data.imageUrl == "" || request.resource.data.imageUrl.matches("https://.*"))
+        && request.resource.data.get("imageData", "") is string
+        && request.resource.data.get("imageData", "").size() <= 230000
+        && (request.resource.data.get("imageData", "") == "" || request.resource.data.get("imageData", "")[0:11] == "data:image/")
         && request.resource.data.linkUrl is string && request.resource.data.linkUrl.size() <= 500
         && (request.resource.data.linkUrl == "" || request.resource.data.linkUrl.matches("https?://.*"))
+        && request.resource.data.get("orderEnabled", false) is bool
+        && request.resource.data.get("price", "") is string && request.resource.data.get("price", "").size() <= 40
         && request.resource.data.placements is list && request.resource.data.placements.size() >= 1 && request.resource.data.placements.size() <= 4
         && request.resource.data.active is bool
         && request.resource.data.clicks == 0;
       allow update: if (isTeam()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["active", "updatedAt"]))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["active", "orderEnabled", "updatedAt"])
+          && request.resource.data.get("orderEnabled", false) is bool)
         || (isSignedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["clicks"])
           && request.resource.data.clicks == resource.data.clicks + 1);
       allow delete: if isTeam();
+    }
+
+    // adOrders/{id} — student ad par click karke direct order deta hai (naam, mobile, address, location ke saath).
+    // Student sirf apna order bana / padh sakta hai; Vikka Team sab padhti hai aur sirf status / note badal sakti hai.
+    function adOrderable(adId) {
+      return exists(/databases/$(database)/documents/ads/$(adId))
+        && get(/databases/$(database)/documents/ads/$(adId)).data.get("orderEnabled", false) == true
+        && get(/databases/$(database)/documents/ads/$(adId)).data.active == true;
+    }
+    match /adOrders/{orderId} {
+      allow create: if isSignedIn() && !iAmBlocked()
+        && request.resource.data.keys().hasOnly(["adId", "adTitle", "uid", "name", "phone", "email", "address", "city", "pincode", "lat", "lng", "qty", "note", "status", "createdAt"])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == "new"
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.adId is string && request.resource.data.adId.size() > 0 && request.resource.data.adId.size() <= 60
+        && adOrderable(request.resource.data.adId)
+        && request.resource.data.adTitle is string && request.resource.data.adTitle.size() <= 80
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.matches("^[6-9][0-9]{9}$")
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.address is string && request.resource.data.address.size() >= 10 && request.resource.data.address.size() <= 250
+        && request.resource.data.city is string && request.resource.data.city.size() >= 2 && request.resource.data.city.size() <= 60
+        && request.resource.data.pincode is string && request.resource.data.pincode.matches("^[0-9]{6}$")
+        && (request.resource.data.lat == null || (request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90))
+        && (request.resource.data.lng == null || (request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180))
+        && request.resource.data.qty is int && request.resource.data.qty >= 1 && request.resource.data.qty <= 20
+        && request.resource.data.note is string && request.resource.data.note.size() <= 200
+        && cleanText(request.resource.data.address) && cleanText(request.resource.data.note);
+      allow read: if isTeam() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow update: if isTeam()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "teamNote", "updatedAt"])
+        && request.resource.data.status in ["new", "confirmed", "delivered", "cancelled"]
+        && request.resource.data.get("teamNote", "").size() <= 200;
+      allow delete: if false;
     }
 
     // Default deny for anything not explicitly matched above.
@@ -497,10 +539,24 @@ service cloud.firestore {
     // result (only inside the open window). joinCount / submitCount / agg
     // are maintained server-side by Cloud Functions (functions/index.js).
     // ---------------------------------------------------------------------
-    // Daily Current Affairs: readable by authenticated students, writable only by Vikka Team.
+    // Daily Current Affairs — date-wise. Doc id = "YYYY-MM-DD" (dateNum = yyyymmdd).
+    // Vikka Team kisi bhi date ki post pehle se daal sakti hai (aage ki dates bhi). Students sirf wahi post padh
+    // sakte hain jiski date aaj (India time, SERVER clock) ya usse pehle ki ho — yaani date aate hi apne aap public.
+    // Students ek-ek date ka doc `get` karte hain (list sirf team ke liye). "latest" = purani single post (sirf padhna).
     match /dailyAffairs/{docId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isTeam() && docId == "latest";
+      allow get: if isSignedIn()
+        && (isTeam() || resource == null || docId == "latest"
+            || resource.data.get("dateNum", 99999999) <= istDay());
+      allow list: if isTeam();
+      allow create, update: if isTeam()
+        && docId.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+        && request.resource.data.keys().hasOnly(["date", "dateNum", "title", "body", "source", "publishedBy", "updatedAt"])
+        && request.resource.data.date == docId
+        && request.resource.data.dateNum == int(docId[0:4] + docId[5:7] + docId[8:10])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 160
+        && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 12000
+        && request.resource.data.source is string && request.resource.data.source.size() <= 500;
+      allow delete: if isTeam();
     }
 
     match /teamMocks/{mockId} {

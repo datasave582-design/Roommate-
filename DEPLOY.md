@@ -47,3 +47,18 @@ Firebase Console → Firestore → `appConfig` → document `team` → field `ad
 - Naya account banate waqt aur har login par check hota hai. Pehla account device ko lock kar leta hai.
 - Test karte waqt apne hi device par 2 account nahi chalenge. Lock hatane ke liye: Vikka Team → Notice → "Device lock hatao" me us account ka UID (Users list me "UID copy") daalo.
 - Limit: browser ka data saaf karne, incognito ya doosra browser use karne par naya device ban jata hai. Ye web app ki seema hai.
+
+## 9. Ads par direct Order (naya)
+- Vikka Team → **Ads** tab → "Naya ad": title, photo **file se upload** (apne aap chhoti ho jati hai) ya image link, website link, price, aur **🛒 Direct Order button** (ON/OFF). Aap kitne bhi ad ek saath chala sakte hain (har 5 sec me badalte hain).
+- Student ad par **"🛒 Order karo"** dabata hai → naam, mobile, address apne aap bhar jata hai (pehle se save ho to), **location** phone se li jati hai (Allow dena hota hai) → ek click me order. Banner par click / **🌐 Website** button se website bhi khulti hai.
+- Team → **Orders** tab (🛒): naam, mobile, address, 📍 Google Map, Call / WhatsApp / Copy, status (Naya → Confirm → Delivered / Cancel), CSV export. Naya order aane par red dot + toast.
+- Student ko sirf apni orders dikhti hain ("Meri pichhli orders" order sheet me).
+- Deploy: `firebase deploy --only firestore:rules,hosting` (naye rules zaroori hain: `ads`, `adOrders`).
+- Photo ads ke document me hi save hoti hai (Storage ki zaroorat nahi), isliye photo ~150 KB tak chhoti kar di jati hai.
+
+## 10. Current Affairs — date ke hisab se (naya)
+- Vikka Team → Overview → **Current Affairs add / schedule** (`vikka/daily-affairs.html`): kisi bhi date ki post pehle se daalo. Wo post **us date par (India time) apne aap students ko dikhti hai** — rule server ki date se check karta hai, to phone ki date badalne se aage ki post nahi khulti.
+- Students ko Current Affairs tab me pichhle 7 din ki posts date-chips ke saath dikhti hain.
+- **Reminder**: Team dashboard ke Overview me roz check hota hai — aaj, **1 din pehle (kal)** aur **2 din pehle (parso)** ki post na bani ho to laal reminder dikhta hai (aur "🔔 Reminder notification ON" dabane par phone/browser notification bhi aata hai). Ye tab chalta hai jab Team ka dashboard khula ho / installed app chale.
+- Purani `dailyAffairs/latest` post sirf tab dikhti hai jab pichhle 7 din me koi nayi post na ho.
+- Deploy: `firebase deploy --only firestore:rules,hosting`.
