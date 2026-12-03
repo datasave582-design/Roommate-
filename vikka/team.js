@@ -1,4 +1,4 @@
-// team.js — Vikka Team dashboard. Not linked from the home page; open /vikka/ directly and log in.
+// team.js — Vikaa Team dashboard. Not linked from the home page; open /vikaa/ directly and log in.
 // Access is decided by Firestore rules (appConfig/team.adminUids), not by this file:
 // a non-team account gets permission-denied on every query below.
 import { auth, db } from "../js/firebase-config.js";
@@ -381,7 +381,7 @@ async function loadHelp() {
 }
 
 
-// ================= VIKKA STUDIES BRANDING =================
+// ================= VIKAA STUDIES BRANDING =================
 let pendingBrandLogo = "";
 async function loadBranding() {
   try {
@@ -430,7 +430,7 @@ $("brandLogoReset").addEventListener("click", withLoading($("brandLogoReset"), a
     await setDoc(doc(db, "appConfig", "branding"), { logoData: "", updatedAt: serverTimestamp() });
     $("brandLogoPreview").src = "../icon-192.png";
     pendingBrandLogo = ""; $("brandLogoFile").value = "";
-    showToast("Default Vikka logo restore ho gaya.");
+    showToast("Default Vikaa logo restore ho gaya.");
   } catch (e) { showToast(friendlyError(e)); }
 }));
 

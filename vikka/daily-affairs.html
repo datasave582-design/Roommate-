@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Daily Current Affairs · Vikka Team</title>
+<title>Daily Current Affairs · Vikaa Team</title>
 <link rel="icon" href="../icon-192.png">
 <link rel="stylesheet" href="../css/style.css">
 <style>
@@ -27,7 +27,7 @@
 
   <div class="card">
     <h2>📰 Daily Current Affairs</h2>
-    <p class="person-meta">Kisi bhi date ki current affairs <b>pehle se</b> daal sakte hain. Wo post <b>us date par apne aap</b> students ko dikhne lagti hai (India time). Usse pehle sirf Vikka Team dekh sakti hai.</p>
+    <p class="person-meta">Kisi bhi date ki current affairs <b>pehle se</b> daal sakte hain. Wo post <b>us date par apne aap</b> students ko dikhne lagti hai (India time). Usse pehle sirf Vikaa Team dekh sakti hai.</p>
     <div id="status" class="person-meta">Checking Team access…</div>
     <div id="rem" class="hidden" style="margin-top:12px;"></div>
   </div>
@@ -121,7 +121,7 @@ onAuthStateChanged(auth, async (u) => {
   if (!u) { $('status').textContent = 'Team dashboard se login karein; yahan login session chahiye.'; return; }
   try {
     const s = await getDoc(doc(db, 'appConfig', 'team'));
-    if (!s.exists() || !(s.data().adminUids || []).includes(u.uid)) { $('status').textContent = 'Access denied: Vikka Team only.'; return; }
+    if (!s.exists() || !(s.data().adminUids || []).includes(u.uid)) { $('status').textContent = 'Access denied: Vikaa Team only.'; return; }
     $('status').textContent = 'Team verified ✅';
     $('formCard').classList.remove('hidden'); $('listCard').classList.remove('hidden');
     await refreshList();
@@ -129,7 +129,7 @@ onAuthStateChanged(auth, async (u) => {
     await loadForDate(firstMissing ? firstMissing.date : istDate(1));
     await refreshReminder();
   } catch (e) {
-    $('status').textContent = e.code === 'permission-denied' ? 'Access denied: Vikka Team only.' : 'Access check error: ' + e.message;
+    $('status').textContent = e.code === 'permission-denied' ? 'Access denied: Vikaa Team only.' : 'Access check error: ' + e.message;
   }
 });
 
