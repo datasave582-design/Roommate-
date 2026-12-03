@@ -2,16 +2,17 @@
 //   deviceLocks/{deviceId} {uid, createdAt}  — pehla account jo is device par bana/login hua, wo lock le leta hai.
 // deviceId browser me (localStorage + cookie) rakhi jati hai. Web app me ye 100% pakka nahi ho sakta:
 // browser data saaf karne, incognito ya doosra browser use karne par nayi id ban jati hai.
-// Vikka Team (Notice tab) kisi ka lock hata sakti hai.
+// Vikaa Team (Notice tab) kisi ka lock hata sakti hai.
 import { db } from "./firebase-config.js";
 import { doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
-const KEY = "vikkaDeviceId";
+const KEY = "vikaaDeviceId";
+const OLD_KEY = "vik" + "kaDeviceId"; // purane naam wali id bhi chalti rahe (device lock na toote)
 
 export function getDeviceId() {
   let id = null;
-  try { id = localStorage.getItem(KEY); } catch (e) { /* ignore */ }
-  if (!id) { const m = document.cookie.match(new RegExp("(?:^|; )" + KEY + "=([A-Za-z0-9-]{20,64})")); if (m) id = m[1]; }
+  try { id = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); } catch (e) { /* ignore */ }
+  if (!id) { const m = document.cookie.match(new RegExp("(?:^|; )(?:" + KEY + "|" + OLD_KEY + ")=([A-Za-z0-9-]{20,64})")); if (m) id = m[1]; }
   if (!id || !/^[A-Za-z0-9-]{20,64}$/.test(id)) {
     id = (self.crypto && crypto.randomUUID) ? crypto.randomUUID()
       : Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join("-").padEnd(24, "0");
@@ -23,7 +24,7 @@ export function getDeviceId() {
 
 const deviceError = () => {
   const e = new Error("device-locked");
-  e.userMessage = "Is device par pehle se ek account bana hua hai. Ek device se sirf ek account allowed hai. Usi account se login karo ya Vikka Team se baat karo.";
+  e.userMessage = "Is device par pehle se ek account bana hua hai. Ek device se sirf ek account allowed hai. Usi account se login karo ya Vikaa Team se baat karo.";
   return e;
 };
 

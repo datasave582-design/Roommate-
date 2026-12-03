@@ -1,4 +1,4 @@
-// cable.js — "FREE C-to-C fast charging data cable" offer (pehle 50 students; Vikka Team limit / ON-OFF badal sakti hai).
+// cable.js — "FREE C-to-C fast charging data cable" offer (pehle 50 students; Vikaa Team limit / ON-OFF badal sakti hai).
 //   cableCounter/main        {count, updatedAt}   — kitne students claim kar chuke (public read, landing page par dikhta hai)
 //   cableClaims/{uid}        {uid, number, name, phone, email, status, address, city, pincode, note, createdAt}
 // Race-safe: counter + claim EK transaction me likhte hain, Firestore rules dono ko cross-check karte hain

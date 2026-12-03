@@ -1,8 +1,8 @@
-// Vikka Studies branding sync. Team logo changes are stored in appConfig/branding.
+// Vikaa Studies branding sync. Team logo changes are stored in appConfig/branding.
 import { db } from "./firebase-config.js";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
-document.title = document.title.replace(/The Roommate/gi, "Vikka Studies");
+document.title = document.title.replace(/The Roommate/gi, "Vikaa Studies");
 const applyIcon = (href) => {
   document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]').forEach((el) => el.remove());
   const icon = document.createElement("link");
@@ -18,6 +18,6 @@ try {
   onSnapshot(doc(db, "appConfig", "branding"), (snap) => {
     const data = snap.exists() ? snap.data() : {};
     applyIcon(data.logoData || defaultIcon);
-    document.querySelectorAll("[data-vikka-logo]").forEach((img) => { img.src = data.logoData || defaultIcon; });
+    document.querySelectorAll("[data-vikaa-logo]").forEach((img) => { img.src = data.logoData || defaultIcon; });
   }, () => {});
 } catch (_) { /* branding is optional; app continues with default icon */ }

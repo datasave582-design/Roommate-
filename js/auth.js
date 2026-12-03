@@ -113,7 +113,7 @@ export function requireAuth({ expectedRole, onReady }) {
     }
     if (expectedRole && profile.blocked) {
       document.body.innerHTML = '<div style="min-height:100vh;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:sans-serif;">' +
-        '<div style="font-size:2.4rem">🚫</div><div style="font-weight:800;font-size:1.1rem">Aapka account block hai</div><div>Vikka Team ne ye account band kiya hai. Madad ke liye team se baat karo.</div>' +
+        '<div style="font-size:2.4rem">🚫</div><div style="font-weight:800;font-size:1.1rem">Aapka account block hai</div><div>Vikaa Team ne ye account band kiya hai. Madad ke liye team se baat karo.</div>' +
         '<button id="blkHelp" style="padding:12px 22px;border:none;border-radius:12px;background:#FFB43A;color:#17163A;font-weight:700">📝 Team ko likho</button>' +
         '<button id="blkOut" style="padding:12px 22px;border:none;border-radius:12px;background:#5B4BDB;color:#fff;font-weight:700">Logout</button></div>';
       document.getElementById("blkHelp").onclick = () => openSupport({ user, profile, tab: "complaint" });
@@ -124,7 +124,7 @@ export function requireAuth({ expectedRole, onReady }) {
       // Ek device = ek account. Purane users ka lock pehli baar login par ban jata hai.
       if (!(await deviceAllows(user.uid))) {
         document.body.innerHTML = '<div style="min-height:100vh;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:sans-serif;">' +
-          '<div style="font-size:2.4rem">📵</div><div style="font-weight:800;font-size:1.1rem">Is device par dusra account hai</div><div>Ek device se sirf ek account chal sakta hai. Apne pehle wale account se login karo, ya Vikka Team se baat karo.</div>' +
+          '<div style="font-size:2.4rem">📵</div><div style="font-weight:800;font-size:1.1rem">Is device par dusra account hai</div><div>Ek device se sirf ek account chal sakta hai. Apne pehle wale account se login karo, ya Vikaa Team se baat karo.</div>' +
           '<button id="devHelp" style="padding:12px 22px;border:none;border-radius:12px;background:#FFB43A;color:#17163A;font-weight:700">📝 Team ko likho</button>' +
           '<button id="devOut" style="padding:12px 22px;border:none;border-radius:12px;background:#5B4BDB;color:#fff;font-weight:700">Logout</button></div>';
         document.getElementById("devHelp").onclick = () => openSupport({ user, profile, tab: "complaint" });

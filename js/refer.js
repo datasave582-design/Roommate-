@@ -2,7 +2,7 @@
 //   referrals/{friendUid}     {uid, code, name, days, createdAt, updatedAt}
 //        code = referrer ke uid ke pehle 8 akshar. days = dost ke login-din (rules isse userPoints.totalLogins se match karwate hain).
 //   referralRewards/{uid}     {uid, name, phone, email, address, city, pincode, status, createdAt}  — 5 dost pure hone par address
-// Dost "pura" tab maana jata hai jab uske days >= 7 (7 alag din app khola). Vikka Team bhejne se pehle ek baar khud check karti hai.
+// Dost "pura" tab maana jata hai jab uske days >= 7 (7 alag din app khola). Vikaa Team bhejne se pehle ek baar khud check karti hai.
 import { db } from "./firebase-config.js";
 import {
   doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, serverTimestamp
@@ -12,7 +12,8 @@ import { assertClean } from "./badwords.js";
 import { claimDailyPoints } from "./points.js";
 
 export const NEED_FRIENDS = 5, NEED_DAYS = 7;
-const KEY = "vikkaRef";
+const KEY = "vikaaRef";
+const OLD_KEY = "vik" + "kaRef";
 
 export const myCode = (uid) => String(uid).slice(0, 8);
 
@@ -23,8 +24,8 @@ export function captureRef() {
     if (c && /^[A-Za-z0-9]{8}$/.test(c)) localStorage.setItem(KEY, c);
   } catch (e) { /* ignore */ }
 }
-const savedRef = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
-const clearRef = () => { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } };
+const savedRef = () => { try { return localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); } catch (e) { return null; } };
+const clearRef = () => { try { localStorage.removeItem(KEY); localStorage.removeItem(OLD_KEY); } catch (e) { /* ignore */ } };
 
 const isNewAccount = (profile) => {
   const t = profile.createdAt;
@@ -65,7 +66,7 @@ export async function mountReferCard(el, user, profile) {
   } catch (e) { console.warn("refer:", e); }
 
   const done = friends.filter((f) => (f.days || 0) >= NEED_DAYS).length;
-  const waText = `Vikka Studies app try karo! Padhai ke liye best app. Is link se join karo: ${link}`;
+  const waText = `Vikaa Studies app try karo! Padhai ke liye best app. Is link se join karo: ${link}`;
 
   let rewardHtml = "";
   if (reward && reward.status === "sent") rewardHtml = `<div class="cb-title" style="margin-top:10px;">✅ Aapki free data cable bhej di gayi hai!</div>${reward.note ? `<div class="cb-sub">${escapeHtml(reward.note)}</div>` : ""}`;

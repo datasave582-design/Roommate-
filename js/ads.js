@@ -1,4 +1,4 @@
-// ads.js — sponsored banners run by the Vikka Team (earnings).
+// ads.js — sponsored banners run by the Vikaa Team (earnings).
 // Shows only while appConfig/features.adsEnabled is ON and an active ad exists for this placement.
 // OFF / no ads => the slot is hidden (display:none) and the page looks exactly as it did before.
 // Team can run MANY ads together; they rotate every 5 s. Placements: "home" | "room" | "study" | "landlord".

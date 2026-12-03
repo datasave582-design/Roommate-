@@ -1,5 +1,5 @@
 // ad-orders.js — student ad par "Order karo" dabata hai: naam, mobile, address aur location apne aap bhar jaate hain,
-// ek click me order Vikka Team ke paas pahunch jata hai (adOrders/{id}). Team ko naam, mobile, address aur
+// ek click me order Vikaa Team ke paas pahunch jata hai (adOrders/{id}). Team ko naam, mobile, address aur
 // Google Maps location milti hai.
 import { db, auth, ROOT_PATH } from "./firebase-config.js";
 import {
@@ -139,7 +139,7 @@ export async function openAdOrder(ad) {
       const r = q("#odRetry"); if (r) r.onclick = fetchLoc;
       return;
     }
-    locBox.innerHTML = `✅ Location mil gayi (±${pos.acc || "?"} m) — Vikka Team ko map par dikhegi.`;
+    locBox.innerHTML = `✅ Location mil gayi (±${pos.acc || "?"} m) — Vikaa Team ko map par dikhegi.`;
     await savedP;
     if (!q("#odAddr").value.trim() || !q("#odCity").value.trim() || !q("#odPin").value.trim()) {
       const g = await reverseGeocode(pos.lat, pos.lng);
@@ -196,7 +196,7 @@ export async function openAdOrder(ad) {
       updateDoc(doc(db, "users", user.uid), { address, city, pincode, ...(saved.phone ? {} : { phone }), updatedAt: serverTimestamp() }).catch(() => {});
       sheet.innerHTML = `<div style="text-align:center;padding:10px 0;"><div style="font-size:2.6rem;">✅</div>
         <div class="sheet-title" style="margin:8px 0;">Order ho gaya!</div>
-        <p class="person-meta">Vikka Team aapse ${escapeHtml(phone)} par jald sampark karegi.</p>
+        <p class="person-meta">Vikaa Team aapse ${escapeHtml(phone)} par jald sampark karegi.</p>
         <button type="button" class="btn btn-primary" id="odDone" style="margin-top:14px;">Theek hai</button></div>`;
       q("#odDone").onclick = close;
     } catch (ex) {

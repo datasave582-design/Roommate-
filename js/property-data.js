@@ -1,10 +1,10 @@
 // property-data.js — PG / Hostel / Makan Malik feature.
 //
 // Feature flag:  appConfig/features { landlordEnabled: bool }   (OFF by default = doc missing)
-//   Vikka Team switches it ON/OFF from /vikka/ → "Makan Malik" tab. Firestore rules enforce it too.
+//   Vikaa Team switches it ON/OFF from /vikaa/ → "Makan Malik" tab. Firestore rules enforce it too.
 // Data:
-//   properties/{ownerUid}          one property per Makan Malik / PG / Hostel account (code issued by Vikka Team)
-//   propertyCodes/{code}           code → { propertyId, ownerUid, name, type }   (created only by Vikka Team)
+//   properties/{ownerUid}          one property per Makan Malik / PG / Hostel account (code issued by Vikaa Team)
+//   propertyCodes/{code}           code → { propertyId, ownerUid, name, type }   (created only by Vikaa Team)
 //   propertyLinks/{roomId}         a Room Admin's room connected to a property (id = roomId, one link per room)
 import { db } from "./firebase-config.js";
 import {
@@ -24,7 +24,7 @@ export async function getFeatures() {
 export function listenFeatures(cb) {
   return onSnapshot(FEATURES(), (s) => cb(flags(s)), () => cb({ landlordEnabled: false, adsEnabled: false }));
 }
-export async function setFeature(key, on) { // Vikka Team only (rules); merge keeps the other flag
+export async function setFeature(key, on) { // Vikaa Team only (rules); merge keeps the other flag
   await setDoc(FEATURES(), { [key]: !!on, updatedAt: serverTimestamp() }, { merge: true });
 }
 export const setLandlordEnabled = (on) => setFeature("landlordEnabled", on);
@@ -34,7 +34,7 @@ export async function createProperty(uid, { propertyType, name, phone, address, 
   await setDoc(doc(db, "properties", uid), {
     propertyId: uid, ownerUid: uid, propertyType, name, phone, address, city,
     totalRooms: totalRooms || 0,
-    code: null, status: "pending",   // becomes "active" when Vikka Team issues the code
+    code: null, status: "pending",   // becomes "active" when Vikaa Team issues the code
     createdAt: serverTimestamp(), updatedAt: serverTimestamp()
   });
 }
@@ -50,7 +50,7 @@ export function listenLinksForOwner(uid, cb) {
     (err) => console.error("links listener:", err));
 }
 
-// ---------- Vikka Team: one unique code per property ----------
+// ---------- Vikaa Team: one unique code per property ----------
 const CODE_PREFIX = { landlord: "MM", pg: "PG", hostel: "HS" };
 function randomCode(type) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

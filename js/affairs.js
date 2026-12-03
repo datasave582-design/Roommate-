@@ -1,4 +1,4 @@
-// affairs.js — Daily Current Affairs ke date helpers (India time, IST) + Vikka Team ke reminder ki jaanch.
+// affairs.js — Daily Current Affairs ke date helpers (India time, IST) + Vikaa Team ke reminder ki jaanch.
 // Posts dailyAffairs/{YYYY-MM-DD} me rehti hain. Students ko post us date par (server ki IST date se) apne aap dikhne lagti hai —
 // ye rule firestore.rules me hai, isliye kisi ke phone ki galat date se aage ki post nahi khul sakti.
 import { db } from "./firebase-config.js";

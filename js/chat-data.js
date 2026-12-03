@@ -8,7 +8,7 @@ import {
   onSnapshot, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
-export const GROUP_NAME = "Mukharji Nagar";   // default; Vikka Team appConfig/chat.groupName se badal sakti hai
+export const GROUP_NAME = "Mukharji Nagar";   // default; Vikaa Team appConfig/chat.groupName se badal sakti hai
 export function listenGroupName(cb) {
   return onSnapshot(doc(db, "appConfig", "chat"), (s) => cb((s.exists() && String(s.data().groupName || "").trim()) || GROUP_NAME), () => cb(GROUP_NAME));
 }

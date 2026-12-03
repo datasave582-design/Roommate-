@@ -37,8 +37,8 @@ if (offers || hero) {
     if (offers) offers.classList.toggle("hidden", !show);
     if (hero) hero.classList.toggle("hidden", !show || !goal);
   };
-  document.addEventListener("vikka:studytab", (e) => { studyTab = e.detail; sync(); });
-  document.addEventListener("vikka:goal", (e) => { goal = e.detail; renderGoal(); sync(); });
+  document.addEventListener("vikaa:studytab", (e) => { studyTab = e.detail; sync(); });
+  document.addEventListener("vikaa:goal", (e) => { goal = e.detail; renderGoal(); sync(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderGoal(); sync(); } });   // din badalne par bache din sahi rahen
   const mo = new MutationObserver(sync);
   mo.observe(document.body, { attributes: true, attributeFilter: ["data-mode"] });

@@ -1,6 +1,6 @@
 // support.js — ❓ Help, 📝 Shikayat (complaint), 📋 meri requests aur 📱 mobile number add/badlo — ek hi sheet me.
 //   complaints/{id}  {uid, name, email, phone, role, type:"help"|"complaint", category, message, status:"open"|"resolved",
-//                     reply, repliedAt, createdAt}   — Vikka Team "Help" tab me dekhti aur jawab deti hai.
+//                     reply, repliedAt, createdAt}   — Vikaa Team "Help" tab me dekhti aur jawab deti hai.
 // Login ke bina sirf FAQ dikhta hai.
 import { db } from "./firebase-config.js";
 import {
@@ -14,9 +14,9 @@ const FAQ = [
   ["Room code kaise milega / join kaise karein?", "Room Admin apna room banata hai to use code (RM-XXXXX) milta hai. Student/Roommate 'Join a Room' me wo code daalkar request bhejta hai, Room Admin approve karta hai."],
   ["Balance kaise nikalta hai?", "Balance = jo aapne apni jeb se bhara + payments diye/mile − aapka share. Plus (+) matlab aapko milna hai, minus matlab aapko dena hai."],
   ["Daily points kaise milte hain?", "Har din (raat 12 baje se) pehle login par +10 points. Header me ⭐ me total dikhta hai."],
-  ["Free C-to-C cable offer kya hai?", "Naye app ke launch par join karne wale sabko ek C-to-C fast charging data cable free (jab tak Vikka Team offer chalu rakhe). Join karte hi aapka number mil jata hai, phir dashboard ke banner me address bharo."],
+  ["Free C-to-C cable offer kya hai?", "Naye app ke launch par join karne wale sabko ek C-to-C fast charging data cable free (jab tak Vikaa Team offer chalu rakhe). Join karte hi aapka number mil jata hai, phir dashboard ke banner me address bharo."],
   ["Password bhool gaya / Gmail se login?", "Login screen par 'Forgot Password?' dabao. Ya 'Google se login' se seedha Gmail account se aa jao."],
-  ["Mera account block ho gaya.", "Gandi bhasha ya galat vyavahar par Vikka Team account block kar sakti hai. 'Shikayat' tab me apni baat likho, team dekhegi."],
+  ["Mera account block ho gaya.", "Gandi bhasha ya galat vyavahar par Vikaa Team account block kar sakti hai. 'Shikayat' tab me apni baat likho, team dekhegi."],
   ["Chat me galat shabd kyun nahi jaa rahe?", "Gaali / galat shabd ka prayog mana hai. Izzat se likhoge to message chala jayega."]
 ];
 const TABS = [["help", "❓ Help"], ["complaint", "📝 Shikayat"], ["mine", "📋 Meri requests"], ["mobile", "📱 Mobile"]];
@@ -81,7 +81,7 @@ export function openSupport(ctx = {}) {
     if (user) ticketForm(body, "help", false);
   }
   function drawComplaint(body) {
-    body.innerHTML = `<div class="person-meta" style="margin-bottom:12px;">Kisi user, room ya app se pareshani ho to yahan likho. Vikka Team dekhkar jawab degi.</div>`;
+    body.innerHTML = `<div class="person-meta" style="margin-bottom:12px;">Kisi user, room ya app se pareshani ho to yahan likho. Vikaa Team dekhkar jawab degi.</div>`;
     ticketForm(body, "complaint", true);
   }
   async function drawMine(body) {

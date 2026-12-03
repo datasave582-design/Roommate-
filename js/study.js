@@ -8,7 +8,7 @@ import {
 import { showToast, escapeHtml as esc } from "./common.js";
 import { istDate, addDaysStr, niceDate } from "./affairs.js";
 
-const TEAM = "Vikka"; // gift team name shown to students
+const TEAM = "Vikaa"; // gift team name shown to students
 
 // ---------- Exam templates (subject:topic,topic;...) ----------
 const T = (s) => Object.fromEntries(s.split(";").map(x => { const [a, b] = x.split(":"); return [a, b.split(",")]; }));
@@ -101,6 +101,129 @@ export function mountStudy(root, user) {
   };
   const minsOn = (date) => sum(S.study_sessions.filter((x) => x.date === date), (x) => x.mins);
 
+  // ---------- Study Timer + Daily Target ----------
+  // Timer ki state localStorage me rehti hai (app band/refresh hone par bhi chalta rehta hai).
+  // Stop dabane par padhai "study_sessions" me save hoti hai (date, mins, secs, subject, title, taskId).
+  const TM_KEY = "vikaaTimer";
+  const tmBlank = () => ({ on: false, start: 0, acc: 0, beat: 0, date: "", taskId: "", label: "", subject: "" });
+  let tmSel = "", tmSubSel = "General", tmLabelSel = "", tmTickN = 0, tmAuto = false;
+  let tm = (() => {
+    try {
+      const o = { ...tmBlank(), ...(JSON.parse(localStorage.getItem(TM_KEY) || "null") || {}) };
+      const last = o.beat || o.start;
+      if (o.on && Date.now() - last > 3600000) { o.acc += Math.max(0, last - o.start); o.on = false; tmAuto = true; } // 1 ghante se zyada band raha = auto-pause
+      return o;
+    } catch (e) { return tmBlank(); }
+  })();
+  if (tmAuto) setTimeout(() => showToast("Timer auto-pause ho gaya tha. Resume ya Stop karo."), 1200);
+  const tmSave = () => { try { localStorage.setItem(TM_KEY, JSON.stringify(tm)); } catch (e) { /* ignore */ } };
+  const tmMs = () => tm.acc + (tm.on ? Math.max(0, Date.now() - tm.start) : 0);
+  const tmHas = () => tm.on || tm.acc > 0;
+  const clock = (ms) => { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`; };
+  const sesMin = (x) => x.secs != null ? x.secs / 60 : (x.mins || 0);
+  const targetMins = () => { const p = Number(prefs.dailyTargetMins); if (p > 0) return p; const g = primary(); return g && g.dailyHours ? g.dailyHours * 60 : 120; };
+  const studiedToday = () => sum(S.study_sessions.filter((x) => x.date === ds()), sesMin) + tmMs() / 60000;
+  const taskStudied = (id) => sum(S.study_sessions.filter((x) => x.taskId === id), sesMin) + (tm.taskId === id ? tmMs() / 60000 : 0);
+  const tmNums = (st, tg) => `<b>${fmtMin(Math.floor(st))}</b> padha · Target ${fmtMin(Math.round(tg))} · ${st >= tg ? "🎉 Target poora!" : "Baaki " + fmtMin(Math.ceil(tg - st))}`;
+
+  function tmPaint() {
+    const c = document.getElementById("tmClock"); if (c) c.textContent = clock(tmMs());
+    const tg = targetMins(), st = studiedToday(), pc = Math.min(100, Math.round(100 * st / tg));
+    const bar = document.getElementById("tmBar");
+    if (bar) { bar.style.width = pc + "%"; bar.parentNode.classList.toggle("full", st >= tg); }
+    const pl = document.getElementById("tmPct"); if (pl) pl.textContent = pc + "%";
+    const n = document.getElementById("tmNums"); if (n) n.innerHTML = tmNums(st, tg);
+    const r = document.getElementById("tmRunMin"); if (r) r.textContent = fmtMin(Math.floor(tmMs() / 60000));
+    document.querySelectorAll("[data-tk]").forEach((el) => {
+      const task = S.study_tasks.find((x) => x.id === el.dataset.tk); if (!task) return;
+      const pl2 = task.mins || 30, m = taskStudied(task.id);
+      el.style.width = Math.min(100, Math.round(100 * m / pl2)) + "%";
+      const tx = document.querySelector(`[data-tkm="${task.id}"]`); if (tx) tx.textContent = `${Math.floor(m)}/${pl2} min padha`;
+    });
+  }
+  setInterval(() => {
+    if (!tm.on) return;
+    tm.beat = Date.now(); if (++tmTickN % 5 === 0) tmSave();
+    const st = studiedToday(), tg = targetMins();
+    if (st >= tg) {
+      let seen = null; try { seen = localStorage.getItem("vikaaTargetDay"); } catch (e) { /* ignore */ }
+      if (seen !== ds()) { try { localStorage.setItem("vikaaTargetDay", ds()); } catch (e) { /* ignore */ } notify("🎉 Aaj ka target poora!", `${fmtMin(Math.round(tg))} ki padhai ho gayi. Shabash!`); }
+    }
+    tmPaint();
+  }, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) tmPaint(); });
+
+  function tmStart(forId) {
+    if (tm.on) return;
+    const now = Date.now();
+    if (!tmHas()) {
+      const id = forId !== undefined ? forId : tmSel, tk = id ? S.study_tasks.find((x) => x.id === id) : null;
+      const sub = tk ? (tk.subject || "General") : (tmSubSel || "General");
+      tm = { ...tmBlank(), date: ds(), taskId: tk ? tk.id : "", subject: sub, label: tk ? tk.title : (tmLabelSel.trim() || sub) };
+    }
+    tm.on = true; tm.start = now; tm.beat = now; tmLabelSel = ""; tmSave(); render();
+  }
+  function tmPause() { if (!tm.on) return; tm.acc += Math.max(0, Date.now() - tm.start); tm.on = false; tmSave(); render(); }
+  async function tmStop() {
+    const secs = Math.round(tmMs() / 1000), old = { ...tm };
+    tm = tmBlank(); tmSave(); tmSel = "";
+    if (secs < 30) { showToast("30 second se kam tha, save nahi hua."); render(); return; }
+    const mins = Math.max(1, Math.round(secs / 60));
+    try {
+      await add("study_sessions", { date: old.date || ds(), mins, secs, subject: old.subject || "General", title: old.label || old.subject || "General", taskId: old.taskId || "" });
+      showToast(`✅ ${fmtMin(mins)} ki padhai save ho gayi`);
+    } catch (e) {
+      tm = { ...old, on: false, acc: secs * 1000 }; tmSave();   // save fail hua to time na jaye
+      showToast("Save nahi hua. Internet check karke dobara Stop dabao.");
+    }
+    render();
+  }
+  function tmTargetForm() {
+    const o = openSheet(`<div class="sheet-title">🎯 Roz ka Study Target</div>
+      <div class="field"><label>Roz kitne ghante padhna hai?</label><input type="number" id="tmTg" step="0.5" min="0.5" max="16" value="${+(targetMins() / 60).toFixed(1)}"></div>
+      <div class="person-meta" style="margin-bottom:12px">Timer chalte hi target ka progress bar apne aap badhta hai.</div>
+      <button class="btn btn-primary" id="tmTgSave">Save Target</button>`);
+    o.querySelector("#tmTgSave").onclick = busy(async () => {
+      const h = Number(v("tmTg")); if (!(h >= 0.5 && h <= 16)) return showToast("0.5 se 16 ghante ke beech likho.");
+      const m = Math.round(h * 60);
+      await setDoc(doc(db, "users", uid, "study_prefs", "main"), { dailyTargetMins: m }, { merge: true });
+      prefs.dailyTargetMins = m; closeSheet(); render(); showToast("Target set ho gaya 🎯");
+    });
+  }
+  function tmCard() {
+    const today = ds(), tasks = S.study_tasks.filter((x) => x.date === today && !x.done);
+    if (tmSel && !tasks.some((x) => x.id === tmSel)) tmSel = "";
+    const tg = targetMins(), st = studiedToday(), pc = Math.min(100, Math.round(100 * st / tg));
+    // kya padha, kitna padha (aaj)
+    const by = {};
+    S.study_sessions.filter((x) => x.date === today).forEach((x) => { const k = x.title || x.subject || "General"; (by[k] = by[k] || { sub: x.subject || "General", m: 0 }).m += sesMin(x); });
+    const rows = Object.entries(by).sort((a, b) => b[1].m - a[1].m).map(([k, o]) => `<div class="tm-line"><span>📖 ${esc(k)} <small>${esc(o.sub)}</small></span><b>${fmtMin(Math.round(o.m))}</b></div>`).join("");
+    const run = tmHas() ? `<div class="tm-line tm-run"><span>⏱️ ${esc(tm.label)} <small>${tm.on ? "chal raha hai" : "ruka hua"}</small></span><b id="tmRunMin">${fmtMin(Math.floor(tmMs() / 60000))}</b></div>` : "";
+    const planned = sum(S.study_tasks.filter((x) => x.date === today), (x) => x.mins || 30);
+    const picker = tmHas()
+      ? `<div class="tm-now">📖 <b>${esc(tm.label)}</b> <small>${esc(tm.subject)}</small></div>`
+      : `<div class="field"><label>Kya padhne baith rahe ho?</label><select id="tmWhat"><option value="">✍️ Apna subject / topic chuno</option>${tasks.map((x) => `<option value="${x.id}" ${x.id === tmSel ? "selected" : ""}>${esc(x.title)} (${x.mins || 30} min)</option>`).join("")}</select></div>
+         ${tmSel ? "" : `<div class="field"><label>Subject</label><select id="tmSub">${opts(subjects(), tmSubSel)}</select></div><div class="field"><label>Topic (optional)</label><input id="tmLabel" maxlength="60" placeholder="Jaise: Fundamental Rights" value="${esc(tmLabelSel)}"></div>`}`;
+    const btns = tm.on
+      ? `<button class="btn btn-outline" data-act="tmPause">⏸ Pause</button><button class="btn btn-primary" data-act="tmStop">⏹ Stop &amp; Save</button>`
+      : tm.acc > 0
+        ? `<button class="btn btn-primary" data-act="tmStart">▶ Resume</button><button class="btn btn-outline" data-act="tmStop">⏹ Stop &amp; Save</button>`
+        : `<button class="btn btn-primary" data-act="tmStart">▶ Timer Shuru Karo</button>`;
+    return `<div class="card tm-card">
+      <div class="st-row" style="justify-content:space-between"><b>⏱️ Study Timer</b><span class="person-meta">${tm.on ? "🟢 chal raha hai" : tmHas() ? "🟡 ruka hua" : "⚪ band"}</span></div>
+      ${picker}
+      <div class="st-timer" id="tmClock">${clock(tmMs())}</div>
+      <div class="tm-btns">${btns}</div>
+      <div class="tm-target">
+        <div class="st-row" style="justify-content:space-between"><b>🎯 Aaj ka Target</b><span><b id="tmPct">${pc}%</b> <button class="tm-edit" data-act="tmTarget">✏️ Badlo</button></span></div>
+        <div class="st-bar tm-bar ${st >= tg ? "full" : ""}"><i id="tmBar" style="width:${pc}%"></i></div>
+        <div class="person-meta" id="tmNums" style="margin-top:6px">${tmNums(st, tg)}</div>
+        ${planned ? `<div class="person-meta">📌 Aaj ke missions ka plan: ${fmtMin(planned)}</div>` : ""}
+      </div>
+      ${rows || run ? `<div class="tm-break"><div class="person-meta" style="margin-bottom:4px">Aaj kya padha:</div>${run}${rows}</div>` : ""}
+    </div>`;
+  }
+
   // ---------- notifications / reminders (work while app is open) ----------
   async function notify(title, text) {
     showToast(`${title} ${text}`);
@@ -157,11 +280,11 @@ export function mountStudy(root, user) {
     root.querySelector("#stTabs").innerHTML = tabs.map(([k,l]) => `<div class="chip ${tab===k?"active":""}" data-act="tab" data-v="${k}">${l}</div>`).join("");
     const views = {today:vToday, affairs:vAffairs, goals:vGoals, typing:vTyping, tools:vTools, notes:vNotes, progress:vProgress};
     body.innerHTML = (views[tab] || vToday)();
-    document.dispatchEvent(new CustomEvent("vikka:studytab", { detail: tab }));
+    document.dispatchEvent(new CustomEvent("vikaa:studytab", { detail: tab }));
     { // Home ke upar dikhne wala goal card (js/offers.js) — nazdeeki upcoming exam wala goal
       const td = ds(), g = S.study_goals.filter((x) => x.targetDate && x.targetDate >= td).sort((a, b) => a.targetDate.localeCompare(b.targetDate))[0] || primary();
       const c = g && g.createdAt;
-      document.dispatchEvent(new CustomEvent("vikka:goal", { detail: g ? { title: g.title, exam: g.exam, date: g.targetDate || "", pct: goalPct(g), created: c && c.toMillis ? c.toMillis() : null } : null }));
+      document.dispatchEvent(new CustomEvent("vikaa:goal", { detail: g ? { title: g.title, exam: g.exam, date: g.targetDate || "", pct: goalPct(g), created: c && c.toMillis ? c.toMillis() : null } : null }));
     }
     if (tab === "typing") typBind();
     if (openGoal) { const sh = document.querySelector("#stSheet .sheet"); if (sh) sh.innerHTML = goalSheet(openGoal); }
@@ -169,12 +292,12 @@ export function mountStudy(root, user) {
   function vAffairs() {
     if (affairLoading) return `<div class="card">📰 Current Affairs load ho rahi hai…</div>`;
     const dates = Object.keys(affairs).sort().reverse();
-    if (!dates.length) return `<div class="card"><h3>📰 Daily Current Affairs</h3><p class="person-meta">Vikka Team ki post abhi publish nahi hui hai. Roz yahan nayi current affairs aayengi.</p></div>`;
+    if (!dates.length) return `<div class="card"><h3>📰 Daily Current Affairs</h3><p class="person-meta">Vikaa Team ki post abhi publish nahi hui hai. Roz yahan nayi current affairs aayengi.</p></div>`;
     const cur = affairs[affairSel] || affairs[dates[0]], curDate = affairs[affairSel] ? affairSel : dates[0];
     const chips = dates.length > 1 ? `<div class="chip-group" style="margin-bottom:12px;overflow-x:auto;flex-wrap:nowrap;">${dates.map((d) =>
       `<div class="chip ${d === curDate ? "active" : ""}" data-act="affDate" data-v="${d}">${d === istDate(0) ? "Aaj" : d === istDate(-1) ? "Kal" : esc(d.slice(8) + "/" + d.slice(5, 7))}</div>`).join("")}</div>` : "";
     const stale = curDate !== istDate(0) ? `<div class="person-meta" style="margin-bottom:8px;">ℹ️ Aaj ki post abhi nahi aayi — ${esc(niceDate(curDate))} ki post dikha rahe hain.</div>` : "";
-    return `${chips}${stale}<div class="card"><div class="person-meta">${esc(niceDate(curDate))} · Vikka Team</div><h2>${esc(cur.title || "Daily Current Affairs")}</h2><div style="white-space:pre-wrap;line-height:1.65">${esc(cur.body || "")}</div>${cur.source ? `<p class="person-meta">Source: ${esc(cur.source)}</p>` : ""}</div>`;
+    return `${chips}${stale}<div class="card"><div class="person-meta">${esc(niceDate(curDate))} · Vikaa Team</div><h2>${esc(cur.title || "Daily Current Affairs")}</h2><div style="white-space:pre-wrap;line-height:1.65">${esc(cur.body || "")}</div>${cur.source ? `<p class="person-meta">Source: ${esc(cur.source)}</p>` : ""}</div>`;
   }
 
   function vToday() {
@@ -184,6 +307,7 @@ export function mountStudy(root, user) {
     return `<div class="st-morning"><div class="hi">${greet}, ${esc(user.displayName||"Student")}</div></div>
       ${giftBanner()}
       <div class="stat-grid"><div class="stat-card"><div class="label">🔥 Study Streak</div><div class="value">${streak()} din</div></div><div class="stat-card"><div class="label">⌨️ Typing Best (WPM)</div><div class="value" style="font-size:1.05rem">${typBestText()}</div></div></div>
+      ${tmCard()}
       <div class="card"><div class="st-row"><div class="st-ring" style="--p:${pct}"><span>${pct}%</span></div><div style="flex:1"><b>Daily Study Mission</b><div class="person-meta">${done}/${tasks.length} missions complete</div></div><button class="btn btn-primary" style="width:auto;padding:10px 14px" data-act="taskAdd">+ Mission</button></div></div>
       <div class="card">${tasks.length?tasks.map(taskRow).join(""):`<div class="empty-state" style="padding:20px"><div class="emoji">🎯</div>Aaj ka mission add karein.</div>`}</div>
       <div class="card"><b>📰 Current Affairs</b><button class="btn btn-outline" data-act="tab" data-v="affairs">Current Affairs padhein</button></div>
@@ -195,9 +319,14 @@ export function mountStudy(root, user) {
       <div class="card"><b>⌨️ Typing Speed Test</b><p class="person-meta">Hindi ya English me WPM aur accuracy check karo.</p><button class="btn btn-outline" data-act="tab" data-v="typing">Typing Test shuru karein</button></div>`;
   }
 
-  const taskRow = (t) => `<div class="st-task"><button class="st-check ${t.done ? "on" : ""}" data-act="taskDone" data-id="${t.id}">${t.done ? "✓" : ""}</button>
-    <div><div class="t ${t.done ? "done" : ""}">${esc(t.title)}</div><div class="m">${t.time ? "🕐 " + fmt12(t.time) + " · " : ""}${t.mins || 30} min · ${esc(t.subject || "General")}</div></div>
+  const taskRow = (t) => {
+    const pl = t.mins || 30, m = taskStudied(t.id), p = Math.min(100, Math.round(100 * m / pl)), cur = tm.taskId === t.id;
+    return `<div class="st-task"><button class="st-check ${t.done ? "on" : ""}" data-act="taskDone" data-id="${t.id}">${t.done ? "✓" : ""}</button>
+    <div style="flex:1;min-width:0"><div class="t ${t.done ? "done" : ""}">${esc(t.title)}</div><div class="m">${t.time ? "🕐 " + fmt12(t.time) + " · " : ""}${pl} min · ${esc(t.subject || "General")}</div>
+    <div class="tk-prog"><div class="st-bar"><i data-tk="${t.id}" style="width:${p}%"></i></div><span data-tkm="${t.id}">${Math.floor(m)}/${pl} min padha</span></div></div>
+    ${t.done ? "" : `<button class="tk-play" data-act="taskPlay" data-id="${t.id}" title="Is task ka timer">${cur && tm.on ? "⏸" : "▶"}</button>`}
     <button class="st-x" data-act="taskDel" data-id="${t.id}">✕</button></div>`;
+  };
 
   function vGoals() {
     const list = S.study_goals.map((g) => {
@@ -230,7 +359,7 @@ export function mountStudy(root, user) {
   }
 
   function vTools() {
-    return `<div class="card"><div style="font-weight:800;font-size:1.05rem">🧰 Vikka Tools</div><div class="person-meta" style="margin:5px 0 12px">PDF, photo aur exam ke tools. Files aapke device par hi process hoti hain.</div>
+    return `<div class="card"><div style="font-weight:800;font-size:1.05rem">🧰 Vikaa Tools</div><div class="person-meta" style="margin:5px 0 12px">PDF, photo aur exam ke tools. Files aapke device par hi process hoti hain.</div>
       <div class="st-tool-grid">
         <a class="st-tool" href="${ROOT_PATH}tools/index.html#pdf"><span>📄</span><b>PDF Tools</b><small>Merge, Split, Scan to PDF</small></a>
         <a class="st-tool" href="${ROOT_PATH}tools/index.html#image"><span>🖼️</span><b>Image Resize</b><small>Resize, compress, JPG / PNG</small></a>
@@ -279,7 +408,7 @@ export function mountStudy(root, user) {
     if (!S.study_goals.length && !S.study_tasks.length && !S.study_sessions.length) return null;
     const from = ds(addDays(-6)), t7 = S.study_tasks.filter((t) => t.date >= from && t.date <= ds());
     const tr = t7.length ? t7.filter((t) => t.done).length / t7.length : 0;
-    const g = primary(), tgt = (g && g.dailyHours ? g.dailyHours * 60 : 120) * 7;
+    const g = primary(), tgt = targetMins() * 7;
     const mins = sum([...Array(7)].map((_, i) => ds(addDays(-i))), (d) => minsOn(d));
     const act = activeDays(), days = [...Array(7)].filter((_, i) => act.has(ds(addDays(-i)))).length;
     const score = Math.round(40 * tr + 40 * Math.min(1, mins / tgt) + 20 * days / 7);
@@ -563,6 +692,15 @@ export function mountStudy(root, user) {
       if (a === "tab") { tab = el.dataset.v; if (tab === "affairs") loadAffairs(false); render(); }
       else if (a === "affDate") { affairSel = el.dataset.v; render(); }
       else if (a === "taskAdd") taskForm();
+      else if (a === "tmStart") tmStart();
+      else if (a === "tmPause") tmPause();
+      else if (a === "tmStop") await tmStop();
+      else if (a === "tmTarget") tmTargetForm();
+      else if (a === "taskPlay") {
+        if (tmHas() && tm.taskId !== id) return showToast("Pehle chalta timer Stop & Save karo.");
+        if (tm.taskId === id) { if (tm.on) tmPause(); else tmStart(); } else tmStart(id);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
       else if (a === "taskDone") { const t = S.study_tasks.find((x) => x.id === id); await upd("study_tasks", id, { done: !t.done });
         if (!t.done) { const w = weekStats().cur; showToast(w.n >= 5 && w.d / w.n < 0.8 && (w.d + 1) / w.n >= 0.8 && wk(t.date) === wk(ds()) ? "Weekly Champion! Gift unlock hua — Progress tab me claim karo" : "Mission complete"); } }
       else if (a === "taskDel") { await del("study_tasks", id); }
@@ -608,8 +746,10 @@ export function mountStudy(root, user) {
   }
   root.addEventListener("click", handle);
   root.addEventListener("paste", (e) => { if (e.target.id === "tpIn") e.preventDefault(); });
-  root.addEventListener("input", (e) => { if (e.target.id === "tpIn") { typOnInput(e.target); return; } if (e.target.id === "noteSearch") { noteQ = e.target.value; root.querySelector("#nList").innerHTML = notesList(); } });
+  root.addEventListener("input", (e) => { if (e.target.id === "tmLabel") { tmLabelSel = e.target.value; return; } if (e.target.id === "tpIn") { typOnInput(e.target); return; } if (e.target.id === "noteSearch") { noteQ = e.target.value; root.querySelector("#nList").innerHTML = notesList(); } });
   root.addEventListener("change", async (e) => {
+    if (e.target.id === "tmWhat") { tmSel = e.target.value; render(); return; }
+    if (e.target.id === "tmSub") { tmSubSel = e.target.value; return; }
     if (e.target.id === "stMorn") await setDoc(doc(db, "users", uid, "study_prefs", "main"), { morningTime: e.target.value, reminders: true }, { merge: true }).catch(() => {});
   });
   onSnapshot(query(collection(db, "giftClaims"), where("uid", "==", uid)), (snap) => { claims = snap.docs.map((d) => d.data()); queueRender(); }, () => {});

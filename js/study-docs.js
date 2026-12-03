@@ -19,7 +19,7 @@ export const fmtSize = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : 
 export async function uploadStudyDoc(uid, file) {
   const ext = (file.name.split(".").pop() || "").toLowerCase();
   if (!TYPES[ext]) throw Error("Sirf PDF, photo, Word, PPT, Excel ya text file chalegi.");
-  if (file.size > DOC_MAX_MB * 1048576) throw Error(`File ${DOC_MAX_MB} MB se badi hai (${fmtSize(file.size)}). Vikka Tools me chhoti karke dobara try karo.`);
+  if (file.size > DOC_MAX_MB * 1048576) throw Error(`File ${DOC_MAX_MB} MB se badi hai (${fmtSize(file.size)}). Vikaa Tools me chhoti karke dobara try karo.`);
   const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-60);
   const path = `studyDocs/${uid}/${Date.now()}_${safe}`;
   try { await uploadBytes(ref(storage, path), file, { contentType: TYPES[ext] }); }
