@@ -1,4 +1,4 @@
-# Fix log — Vikka Studies (Android / Home Tools build)
+# Fix log — Vikaa Studies (Android / Home Tools build)
 
 ## Bugs fixed
 1. **Practice tab gayab tha** (`js/study.js`): tab list se hata diya gaya tha, code maujood tha. AI Mock, PYQ papers, Question bank, Team Mocks (join / test / leaderboard) aur 🛠️ Team Tools (naya mock banana) kisi screen se khulte hi nahi the. Tab wapas (`🧠 Practice`).
@@ -11,7 +11,7 @@
 8. **AI quota jal jaata tha** (`functions/index.js`): Claude call ya JSON parse fail hone par student ka roz ka 1 attempt (3 me se) kat jaata tha. Ab fail par wapas mil jaata hai.
 9. **Android icon**: icon me left/top par ~30px safed patti, bottom-right corner kata hua. Saaf kiya + `icon-maskable-512.png` (Android adaptive icon me safed ghera nahi aayega). Manifest: theme color pages se match, shortcuts (Student Tools, Chat), maskable icon.
 10. **PDF tools offline**: pdf-lib CDN file ab service worker cache karta hai (pehli baar internet chahiye, uske baad offline bhi).
-11. `js/branding.js` har page ka title "Vikka Studies" kar deta tha (Chat / Team ka naam ud jaata tha). Ab sirf "The Roommate" badalta hai.
+11. `js/branding.js` har page ka title "Vikaa Studies" kar deta tha (Chat / Team ka naam ud jaata tha). Ab sirf "The Roommate" badalta hai.
 12. Daily Current Affairs (team page): default date UTC ki thi; non-team user ko ab saaf "Access denied".
 
 ## Deploy

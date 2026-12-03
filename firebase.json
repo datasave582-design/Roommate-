@@ -23,6 +23,18 @@
     ],
     "predeploy": [
       "node scripts/stamp-version.js"
+    ],
+    "redirects": [
+      {
+        "source": "/vikka",
+        "destination": "/vikaa/",
+        "type": 301
+      },
+      {
+        "source": "/vikka/:rest*",
+        "destination": "/vikaa/:rest*",
+        "type": 301
+      }
     ]
   }
 }

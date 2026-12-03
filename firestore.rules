@@ -8,7 +8,7 @@ rules_version = '2';
 // properties/{id}.ownerUid, and rooms/{id}/members/{uid}.status.
 //
 // Landlord / PG / Hostel collections (properties, propertyCodes, propertyLinks)
-// only work while the Vikka Team switch appConfig/features.landlordEnabled is ON.
+// only work while the Vikaa Team switch appConfig/features.landlordEnabled is ON.
 // ============================================================================
 
 service cloud.firestore {
@@ -50,18 +50,18 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/appConfig/team)
         && request.auth.uid in get(/databases/$(database)/documents/appConfig/team).data.adminUids;
     }
-    // Vikka Team switch: appConfig/features.landlordEnabled (missing doc = OFF).
+    // Vikaa Team switch: appConfig/features.landlordEnabled (missing doc = OFF).
     function featureOn() {
       return exists(/databases/$(database)/documents/appConfig/features)
         && get(/databases/$(database)/documents/appConfig/features).data.get("landlordEnabled", false) == true;
     }
-    // A propertyLinks write is valid only for a real, Vikka-issued code and matching property/owner.
+    // A propertyLinks write is valid only for a real, Vikaa-issued code and matching property/owner.
     function linkCodeOk(d) {
       return exists(/databases/$(database)/documents/propertyCodes/$(d.code))
         && get(/databases/$(database)/documents/propertyCodes/$(d.code)).data.propertyId == d.propertyId
         && get(/databases/$(database)/documents/propertyCodes/$(d.code)).data.ownerUid == d.ownerUid;
     }
-    // Blocked by the Vikka Team (users/{uid}.blocked) — can't post in chat.
+    // Blocked by the Vikaa Team (users/{uid}.blocked) — can't post in chat.
     function iAmBlocked() {
       return myProfile().get("blocked", false) == true;
     }
@@ -76,7 +76,7 @@ service cloud.firestore {
       return !t.lower().matches('.*(madarchod|behenchod|bhenchod|benchod|chutiya|chutiye|gandu|bhosdi|haramzada|haramkhor|fuck|bitch|asshole).*');
     }
     // Free cable offer: ON unless the team switched it off; limit 0 (or no doc) = for everyone.
-    // No appConfig/cable doc yet = default limit of the first 50 (Vikka Team can change it in the Cable tab).
+    // No appConfig/cable doc yet = default limit of the first 50 (Vikaa Team can change it in the Cable tab).
     function cableOfferOpen(n) {
       return exists(/databases/$(database)/documents/appConfig/cable)
         ? (get(/databases/$(database)/documents/appConfig/cable).data.enabled == true
@@ -99,7 +99,7 @@ service cloud.firestore {
         && request.resource.data.role in ["roomAdmin", "landlord", "roommate"]
         && (request.resource.data.role != "landlord" || featureOn());
 
-      // Vikka Team (appConfig/team) can read profiles for the team dashboard (vikka/index.html).
+      // Vikaa Team (appConfig/team) can read profiles for the team dashboard (vikaa/index.html).
       allow read: if isTeam() || isSelf(uid)
         || (resource.data.roomId != null && isActiveRoomMember(resource.data.roomId));
 
@@ -111,7 +111,7 @@ service cloud.firestore {
       allow update: if (roleUnchanged() && request.resource.data.uid == resource.data.uid
           && request.resource.data.get("blocked", false) == resource.data.get("blocked", false)
           && (isSelf(uid) || isRoomAdmin(request.resource.data.roomId)))
-        // Vikka Team block / unblock — touches nothing else.
+        // Vikaa Team block / unblock — touches nothing else.
         || (isTeam() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["blocked", "updatedAt"]));
 
       allow delete: if false;
@@ -223,8 +223,8 @@ service cloud.firestore {
     // Landlord / property collections — scaffolded for Phase 2.
     // ---------------------------------------------------------------------
     match /properties/{propertyId} {
-      // One property per owner account (doc id = owner uid). Only while the Vikka Team switch is ON.
-      // The owner can never set the code / status himself — only the Vikka Team issues codes.
+      // One property per owner account (doc id = owner uid). Only while the Vikaa Team switch is ON.
+      // The owner can never set the code / status himself — only the Vikaa Team issues codes.
       allow create: if featureOn() && isSignedIn()
         && propertyId == request.auth.uid
         && request.resource.data.ownerUid == request.auth.uid
@@ -293,7 +293,7 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------------
     // Chat. groupMessages = the public "Mukharji Nagar" group (any signed-in, non-blocked user).
-    // dmChats/{uidA_uidB} = personal chats (only the 2 members can read); the Vikka Team can NOT read
+    // dmChats/{uidA_uidB} = personal chats (only the 2 members can read); the Vikaa Team can NOT read
     // personal chats, but can delete group messages. A member can block the other (blockedBy).
     // ---------------------------------------------------------------------
     match /groupMessages/{msgId} {
@@ -353,7 +353,7 @@ service cloud.firestore {
       }
     }
 
-    // propertyCodes/{code} — created ONLY by the Vikka Team (one unique code per PG / Hostel / Makan Malik).
+    // propertyCodes/{code} — created ONLY by the Vikaa Team (one unique code per PG / Hostel / Makan Malik).
     // Readable by signed-in users so a Room Admin can look a code up.
     match /propertyCodes/{code} {
       allow read: if isSignedIn();
@@ -384,7 +384,7 @@ service cloud.firestore {
     }
 
 
-    // appConfig/branding {logoData, updatedAt} — public app branding; only Vikka Team can change it.
+    // appConfig/branding {logoData, updatedAt} — public app branding; only Vikaa Team can change it.
     match /appConfig/branding {
       allow read: if true;
       allow create, update: if isTeam()
@@ -395,7 +395,7 @@ service cloud.firestore {
     }
 
     // appConfig/features {landlordEnabled: bool} — public read (the home page needs it before login);
-    // only the Vikka Team can flip it.
+    // only the Vikaa Team can flip it.
     match /appConfig/features {
       allow read: if true;
       allow write: if isTeam()
@@ -404,7 +404,7 @@ service cloud.firestore {
         && request.resource.data.get("adsEnabled", false) is bool;
     }
 
-    // ads/{adId} — banners the Vikka Team runs to earn revenue. Public read (home page shows them before login).
+    // ads/{adId} — banners the Vikaa Team runs to earn revenue. Public read (home page shows them before login).
     // Team can run MANY ads at once. Image = uploaded file (imageData, compressed data-URL) or an https link.
     // orderEnabled = students can order directly (adOrders below). A signed-in viewer may only bump `clicks` by exactly 1.
     // Master switch: appConfig/features.adsEnabled (OFF = nothing is shown, layout as before).
@@ -436,7 +436,7 @@ service cloud.firestore {
     }
 
     // adOrders/{id} — student ad par click karke direct order deta hai (naam, mobile, address, location ke saath).
-    // Student sirf apna order bana / padh sakta hai; Vikka Team sab padhti hai aur sirf status / note badal sakti hai.
+    // Student sirf apna order bana / padh sakta hai; Vikaa Team sab padhti hai aur sirf status / note badal sakti hai.
     function adOrderable(adId) {
       return exists(/databases/$(database)/documents/ads/$(adId))
         && get(/databases/$(database)/documents/ads/$(adId)).data.get("orderEnabled", false) == true
@@ -484,7 +484,7 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && claimId == request.auth.uid + "_" + request.resource.data.week
         && request.resource.data.status == "pending";
-      // Vikka Team marks a claim sent (+ optional note) from the team dashboard; nothing else can change.
+      // Vikaa Team marks a claim sent (+ optional note) from the team dashboard; nothing else can change.
       allow update: if isTeam()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "giftNote", "sentAt"])
         && request.resource.data.status in ["pending", "sent"];
@@ -495,13 +495,13 @@ service cloud.firestore {
     // appConfig/team is edited ONLY from the Firebase Console / Admin SDK (never from the app).
     match /appConfig/gifts {
       allow read: if isSignedIn();
-      // Only the Vikka Team can set the public gift message (team dashboard).
+      // Only the Vikaa Team can set the public gift message (team dashboard).
       allow write: if isTeam()
         && request.resource.data.keys().hasOnly(["message"])
         && request.resource.data.message is string
         && request.resource.data.message.size() <= 300;
     }
-    // appConfig/chat {groupName} — chat group ka naam; signed-in padh sakte hain, sirf Vikka Team badal sakti hai.
+    // appConfig/chat {groupName} — chat group ka naam; signed-in padh sakte hain, sirf Vikaa Team badal sakti hai.
     match /appConfig/chat {
       allow read: if isSignedIn();
       allow write: if isTeam()
@@ -518,7 +518,7 @@ service cloud.firestore {
         && request.resource.data.limit is int
         && request.resource.data.limit >= 0 && request.resource.data.limit <= 100000;
     }
-    // appConfig/qr {url} — poster QR (go.html) kahan bheje; public read, sirf Vikka Team badal sakti hai.
+    // appConfig/qr {url} — poster QR (go.html) kahan bheje; public read, sirf Vikaa Team badal sakti hai.
     match /appConfig/qr {
       allow read: if true;
       allow write: if isTeam()
@@ -540,7 +540,7 @@ service cloud.firestore {
     // are maintained server-side by Cloud Functions (functions/index.js).
     // ---------------------------------------------------------------------
     // Daily Current Affairs — date-wise. Doc id = "YYYY-MM-DD" (dateNum = yyyymmdd).
-    // Vikka Team kisi bhi date ki post pehle se daal sakti hai (aage ki dates bhi). Students sirf wahi post padh
+    // Vikaa Team kisi bhi date ki post pehle se daal sakti hai (aage ki dates bhi). Students sirf wahi post padh
     // sakte hain jiski date aaj (India time, SERVER clock) ya usse pehle ki ho — yaani date aate hi apne aap public.
     // Students ek-ek date ka doc `get` karte hain (list sirf team ke liye). "latest" = purani single post (sirf padhna).
     match /dailyAffairs/{docId} {
@@ -588,7 +588,7 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------------
     // Help / Shikayat: complaints/{id}. A signed-in user (even a blocked one — to appeal) creates their
-    // OWN ticket and reads only their own; the Vikka Team reads all and can only set status / reply.
+    // OWN ticket and reads only their own; the Vikaa Team reads all and can only set status / reply.
     // ---------------------------------------------------------------------
     match /complaints/{ticketId} {
       allow create: if isSignedIn()
@@ -614,8 +614,8 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
-    // Free C-to-C fast charging data cable — all roles, no fixed cap (Vikka Team can set a limit / switch OFF).
-    //  cableCounter/main {count}   — public read; limit/ON-OFF = appConfig/cable (Vikka Team)
+    // Free C-to-C fast charging data cable — all roles, no fixed cap (Vikaa Team can set a limit / switch OFF).
+    //  cableCounter/main {count}   — public read; limit/ON-OFF = appConfig/cable (Vikaa Team)
     //  cableClaims/{uid}  {number} — one per account; created TOGETHER with the counter bump, so the two
     //                                writes are cross-checked with getAfter() and the team limit can never be exceeded.
     // ---------------------------------------------------------------------
@@ -712,10 +712,10 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------------
     // deviceLocks/{deviceId} {uid, createdAt} — ek device par ek hi account. Pehla account lock leta hai;
-    // koi badal / delete nahi sakta, sirf Vikka Team lock hata sakti hai (Notice tab).
+    // koi badal / delete nahi sakta, sirf Vikaa Team lock hata sakti hai (Notice tab).
     // ---------------------------------------------------------------------
     match /deviceLocks/{deviceId} {
-      // Private to the owner and the Vikka Team. `resource == null` MUST stay allowed: for a device with no lock
+      // Private to the owner and the Vikaa Team. `resource == null` MUST stay allowed: for a device with no lock
       // yet, `resource.data.uid` errors and the whole read is denied, so the app can never tell "free" from
       // "taken" and never creates a lock (the one-device-one-account feature silently dies).
       // A lock owned by someone else is denied -> js/device.js treats permission-denied as "locked by another account".

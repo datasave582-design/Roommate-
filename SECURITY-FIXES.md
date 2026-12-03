@@ -1,7 +1,7 @@
 # Security patch notes (2026-12-02)
 
 ## Applied
-- Firestore `deviceLocks` read access is now restricted to the lock owner or Vikka Team; previously any signed-in user could read all lock records.
+- Firestore `deviceLocks` read access is now restricted to the lock owner or Vikaa Team; previously any signed-in user could read all lock records.
 
 ## Important limitations / deployment checklist
 - This patch is not a complete security certification. Test all flows in Firebase Emulator/Rules Playground before deploying.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Vikka Studies</title>
+<title>Vikaa Studies</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -18,7 +18,7 @@
 
 <!-- ===== Landing / role select ===== -->
 <div id="view-landing" class="landing hidden">
-  <div class="landing-logo">📚 VIKKA STUDIES</div>
+  <div class="landing-logo">📚 VIKAA STUDIES</div>
   <div class="landing-tag">"Padhai bhi, Roommate ka hisaab bhi — ek app mein."</div>
   <div id="cableRibbon" class="offer-ribbon hidden"></div>
   <div id="installCard" class="hidden" style="margin:0 0 14px;padding:14px 16px;border-radius:16px;background:#17163A;color:#fff;">
@@ -144,7 +144,7 @@ const PENDING_KEY = "pendingRole";
   show("landing");
 })();
 
-// "FREE C-to-C fast charging data cable" ribbon (Vikka Team ON/OFF aur limit)
+// "FREE C-to-C fast charging data cable" ribbon (Vikaa Team ON/OFF aur limit)
 getCableOffer().then((o) => {
   if (!o || !o.enabled || (o.left !== null && o.left <= 0)) return;
   $("cableRibbon").innerHTML = `🎁 <b>Abhi join karo — FREE ${CABLE_NAME}!</b>` + (o.left !== null ? ` <span>Sirf ${o.left} bachi</span>` : ` <span>Pehle 50 students ke liye</span>`);
@@ -181,8 +181,8 @@ $("landingHelp").onclick = () => openSupport({ user: null });
   render();
 })();
 
-mountAds($("adSlot"), "home"); // sponsored banner: only while Vikka Team Ads switch is ON
-// PG / Hostel / Makan Malik card shows only while the Vikka Team switch is ON.
+mountAds($("adSlot"), "home"); // sponsored banner: only while Vikaa Team Ads switch is ON
+// PG / Hostel / Makan Malik card shows only while the Vikaa Team switch is ON.
 getFeatures().then((f) => { if (f.landlordEnabled) $("landlordCard").classList.remove("hidden"); });
 
 function setLabels() {

@@ -1,51 +1,51 @@
-# Vikka Studies — Studies + Roommate
+# Vikaa Studies — Studies + Roommate
 
 **Padhai bhi, Roommate ka hisaab bhi — ek app mein.**
 
-Vikka Studies ek combined app hai. Isme Study Hub / Student Corner ke saath Room Admin, Roommate aur PG / Hostel features bhi hain. Dono main modules saath rahenge; branding Vikka Studies rahegi.
+Vikaa Studies ek combined app hai. Isme Study Hub / Student Corner ke saath Room Admin, Roommate aur PG / Hostel features bhi hain. Dono main modules saath rahenge; branding Vikaa Studies rahegi.
 
 ## 🆕 Google login · Free cable (pehle 50) · Help/Shikayat · Galat shabd filter
 - **Google (Gmail) login**: login aur register dono screens par "Google (Gmail) se …" button. Naye Google user se **mobile number zaroor** liya jata hai (profile tabhi banta hai). Mobile baad me bhi ❓ → **📱 Mobile** (ya Student profile me "Add karo / Badlo") se add/badal sakte hain.
   - **Firebase Console me ek baar**: Authentication → Sign-in method → **Google → Enable**; Authentication → Settings → **Authorized domains** me apni site ka domain add karo (nahi to "unauthorized-domain" error aayega).
-- **FREE C-to-C fast charging data cable — abhi SABKE liye** (naya app hai, isliye koi seema nahi; har role): join karte hi number milta hai, dashboard ke upar banner me **address bharo**. Vikka Team → **🔌 Cable** tab me offer **ON/OFF** aur **Limit** (0 = sabke liye) badal sakti hai (`appConfig/cable`). Counter + claim ek transaction me likhe jate hain, rules `getAfter()` se cross-check karte hain (ek account = ek claim). File `js/cable.js`.
-- **Chat group ka naam**: Vikka Team → **Notice** tab → "Chat group ka naam" (`appConfig/chat.groupName`). Sabke chat me turant badalta hai.
-  - Vikka Team → **🔌 Cable** tab: naam, phone, address, "Bheji mark karo" (+ tracking note), CSV export. Bhejne se pehle duplicate account/address check kar lo.
+- **FREE C-to-C fast charging data cable — abhi SABKE liye** (naya app hai, isliye koi seema nahi; har role): join karte hi number milta hai, dashboard ke upar banner me **address bharo**. Vikaa Team → **🔌 Cable** tab me offer **ON/OFF** aur **Limit** (0 = sabke liye) badal sakti hai (`appConfig/cable`). Counter + claim ek transaction me likhe jate hain, rules `getAfter()` se cross-check karte hain (ek account = ek claim). File `js/cable.js`.
+- **Chat group ka naam**: Vikaa Team → **Notice** tab → "Chat group ka naam" (`appConfig/chat.groupName`). Sabke chat me turant badalta hai.
+  - Vikaa Team → **🔌 Cable** tab: naam, phone, address, "Bheji mark karo" (+ tracking note), CSV export. Bhejne se pehle duplicate account/address check kar lo.
 - **❓ Help / 📝 Shikayat**: har dashboard + chat ke header me ❓. Sheet me FAQ, sawal/shikayat bhejna (category ke saath), **Meri requests** (team ka jawab dikhta hai), **Mobile**. Login se pehle landing par bhi "Help" (sirf FAQ). Blocked user "Team ko likho" se appeal kar sakta hai. Naya file `js/support.js`, collection `complaints`.
-  - Vikka Team → **🆘 Help** tab: khuli/hal shikayatein, "Jawab + Hal", dobara kholo.
+  - Vikaa Team → **🆘 Help** tab: khuli/hal shikayatein, "Jawab + Hal", dobara kholo.
 - **Galat shabd (gaali) band**: `js/badwords.js` (Hinglish + English + Devanagari; `m a d a r c h o d`, `ch0ut1ya`, `fuuuck` jaisi chaalbaazi bhi pakadta hai). Group chat, personal chat, shikayat/help, naam (register / Google), cable address me message **jata hi nahi**. Naye shabd us file ki lists me jodo. Ye browser-side filter hai; rules me sabse bure shabdon ka ek extra single-line backstop hai (chat + shikayat).
 - Bug fix: `onMockResult` (functions) me null topic par crash hota tha. Register ke dauran home page ka beech me "flash" hona band.
 - **Deploy**: `firebase deploy --only firestore:rules,functions,hosting` (rules me `complaints`, `cableCounter`, `cableClaims` naye hain).
 
 ## ⭐ Daily points · 💬 Mukharji Nagar chat · ⬇ Export · 🚫 Block
 - **Daily login points**: Room Admin / Student ko har din (India time, raat 12 baje se) pehle login par **+10 points**, header me `⭐ total`. `userPoints/{uid}`; rules khud amount aur din check karte hain (cheating nahi). Points ka use (gift / leaderboard) abhi nahi joda.
-- **Chat** (`chat/index.html`, header ka 💬): **Mukharji Nagar** group (har login user baat kar sakta hai) + **Personal chat** (group me kisi ke naam par tap → 1-to-1). Personal chat sirf un do logon ko dikhti hai (Vikka Team bhi nahi padh sakti). Block (dono taraf se band) / Unblock button. Group message apna ya team delete kar sakti hai.
-- **Vikka Team**: Users tab me **Block / Unblock** (blocked user ka app aur chat band, lock screen), har tab me **Export CSV** (users+points, rooms, PG/Malik, gifts) + Overview me "Sab export karo".
+- **Chat** (`chat/index.html`, header ka 💬): **Mukharji Nagar** group (har login user baat kar sakta hai) + **Personal chat** (group me kisi ke naam par tap → 1-to-1). Personal chat sirf un do logon ko dikhti hai (Vikaa Team bhi nahi padh sakti). Block (dono taraf se band) / Unblock button. Group message apna ya team delete kar sakti hai.
+- **Vikaa Team**: Users tab me **Block / Unblock** (blocked user ka app aur chat band, lock screen), har tab me **Export CSV** (users+points, rooms, PG/Malik, gifts) + Overview me "Sab export karo".
 - Naye files: `chat/index.html`, `chat/chat.js`, `js/chat-data.js`, `js/points.js`. **Index bhi deploy karo**: `firebase deploy --only firestore:rules,firestore:indexes,hosting` (personal chat inbox ko naya index chahiye).
 
-## 📢 Ads (Vikka Team ki kamai, default OFF)
-- `/vikka/` → **Ads** tab: master **ON/OFF** (`appConfig/features.adsEnabled`), naya ad (title, image link, text, click link, kahan dikhana: Home / Room / Studies / PG-Malik), pause, delete, clicks ginti.
+## 📢 Ads (Vikaa Team ki kamai, default OFF)
+- `/vikaa/` → **Ads** tab: master **ON/OFF** (`appConfig/features.adsEnabled`), naya ad (title, image link, text, click link, kahan dikhana: Home / Room / Studies / PG-Malik), pause, delete, clicks ginti.
 - **Multi ads**: ek jagah ke liye kai ads ho to 5 second me ghoomte hain (dots ke saath). Mobile pe full-width, desktop pe image + text side-by-side.
 - **OFF** (ya us jagah ka koi active ad nahi) = slot `display:none`, app bilkul pehle jaisa. Ads "Ad" tag ke saath dikhte hain.
 - Image link `https://` hi chalta hai (Firebase Storage upload nahi). Naye files: `js/ads.js`. Rules: `ads` collection naya, `appConfig/features` me `adsEnabled`.
 - Deploy: `firebase deploy --only firestore:rules,hosting`
 
 ## 🏘️ PG / Hostel / Makan Malik (ready, default OFF)
-Feature poora bana hua hai, lekin **Vikka Team ke ON karne tak band** rehta hai.
-- **ON/OFF**: `/vikka/` → **PG/Malik** tab → ON / OFF button (`appConfig/features.landlordEnabled`). OFF me: home par card nahi dikhta, naya register aur naya connect band (rules bhi rokte hain). Jo room pehle se connect hai wo disconnect kar sakta hai.
+Feature poora bana hua hai, lekin **Vikaa Team ke ON karne tak band** rehta hai.
+- **ON/OFF**: `/vikaa/` → **PG/Malik** tab → ON / OFF button (`appConfig/features.landlordEnabled`). OFF me: home par card nahi dikhta, naya register aur naya connect band (rules bhi rokte hain). Jo room pehle se connect hai wo disconnect kar sakta hai.
 - **PG / Hostel / Makan Malik register**: home par card (sirf ON me) → register → apna PG/Hostel/Makaan ki details bharo (`landlord/dashboard.html`).
-- **Alag code har ek ke liye**: Vikka Team → PG/Malik tab → **Code banao** (PG-XXXXX / HS-XXXXX / MM-XXXXX, unique, ek baar banta hai). Code Makan Malik ke dashboard me dikhta hai (Copy / WhatsApp).
+- **Alag code har ek ke liye**: Vikaa Team → PG/Malik tab → **Code banao** (PG-XXXXX / HS-XXXXX / MM-XXXXX, unique, ek baar banta hai). Code Makan Malik ke dashboard me dikhta hai (Copy / WhatsApp).
 - **Room Admin connect**: Room Admin → More tab → **PG / Hostel / Makan Malik** → code daalo → Connect. Jab chahe Disconnect / naye code se dobara connect. PG app par nahi hai to wahi se invite bhej sakta hai.
 - Makan Malik ko connected rooms (room naam, Room Admin naam/phone) dikhte hain; room ka hisaab/expenses nahi dikhte.
 - Naye files: `js/property-data.js`, `landlord/dashboard.html`, `landlord/dashboard.js`.
 - **Deploy zaroor**: `firebase deploy --only firestore:rules,hosting` (rules me `appConfig/features`, `properties`, `propertyCodes`, `propertyLinks` naye/badle hain).
-- ON karne ke liye pehle se koi Firestore setup nahi chahiye — sirf Vikka page ka button.
+- ON karne ke liye pehle se koi Firestore setup nahi chahiye — sirf Vikaa page ka button.
 
-## 🧭 Home page, Student Corner & Vikka Team page
+## 🧭 Home page, Student Corner & Vikaa Team page
 - **Home page** par ab sirf 2 cards: **Room Admin** aur **Student Corner** (Makan Malik hata diya; PG / hostel / makan malik se connect karna baad me).
 - **Student Corner** = padhai (Studies) pehle. Bina room ke app seedha Studies me khulta hai; room join karna ho to upar "🏠 Roommate" dabao aur Room Admin ka code daalo. (Andar ka role purana `roommate` hi hai — purane accounts ab bhi chalte hain.)
 - **Room Admin** akele bhi room chala sakta hai; roommate add karna ho to Roommates tab me code **Copy / WhatsApp** se bhejo, request aayegi, Accept karo.
-- **Vikka Team page**: `/vikka/` (home page par link nahi). Team member apne normal account (email/password) se wahi login karta hai.
-  1. Account pehle kisi bhi role se register karo, phir **UID** copy karo (Vikka page ka "Ye account team me nahi hai" screen UID dikha deta hai).
+- **Vikaa Team page**: `/vikaa/` (home page par link nahi). Team member apne normal account (email/password) se wahi login karta hai.
+  1. Account pehle kisi bhi role se register karo, phir **UID** copy karo (Vikaa page ka "Ye account team me nahi hai" screen UID dikha deta hai).
   2. Firebase Console → Firestore → `appConfig` → document `team` → field `adminUids` (array) me UID add karo.
   3. Team page me: **Overview** (users/rooms/gifts ginti), **Users** (list, phone/email se dhundo, UID copy), **Rooms** (room + members), **Gifts** (claim "sent" mark + note), **Notice** (sab students ko gift message).
   - Team ko rooms ke expenses/payments nahi dikhte — sirf room info aur members. Students ka study data private hi rehta hai.
@@ -134,7 +134,7 @@ js/mode.js               Roommate / Studies switch
 js/badwords.js           galat shabd filter
 js/support.js            Help / Shikayat / Mobile sheet
 js/cable.js              pehle 50 students ko free cable
-vikka/index.html + team.js   Vikka Team dashboard (not linked from home)
+vikaa/index.html + team.js   Vikaa Team dashboard (not linked from home)
 css/style.css, css/study.css   theme (responsive)
 js/study.js, study-ai.js, study-papers.js   Study Hub
 functions/index.js       Cloud Functions (AI proxy, mock counters)
@@ -172,11 +172,11 @@ Naya: Focus Score + drift alerts, Levels/XP + Weekly Champion badge, 7-din AI mo
 2. Team member login kare → **Practice** tab me "🛠️ Team Tools" dikhega → "➕ Naya Mock" (title, exam, time, open/close, sawal text format: `Q:`, `A)`–`D)`, `Ans:`, `Exp:`, `Topic:`; sawalon ke beech khali line).
 3. Students ko Today tab me banner + notification (app khula ho) milta hai; "Join Karo" se join count badhta hai; test sirf khulne ke baad, ek hi baar, timer ke saath. Join/submit window rules me enforce hai.
 4. Cloud Functions (`onMockJoin`, `onMockResult`) join count aur topic-wise accuracy count karte hain. `REGION` (functions/index.js) apne Firestore location se match karo, phir `firebase deploy --only functions,firestore:rules`.
-5. Weak topics: student ke apne tests + sab students ke Vikka mock results → Progress tab me "🧭 Meri Padhai Ka Plan" → ek tap me 7 din ke tasks.
+5. Weak topics: student ke apne tests + sab students ke Vikaa mock results → Progress tab me "🧭 Meri Padhai Ka Plan" → ek tap me 7 din ke tasks.
 Note: mock practice-level hai — score phone se bhejta hai, isliye ranking/inaam sirf result ke bharose na do.
 
 
-## Vikka Tools and Focus Integrity (v17)
+## Vikaa Tools and Focus Integrity (v17)
 - Student Studies includes a Tools tab linking to PDF merge/split, images-to-PDF, image resize/compress, exam photo sizing, and quick calculators.
 - Image processing runs locally in the browser. PDF operations use pdf-lib from a CDN and need an internet connection on first load.
 - Focus timer pauses when the page becomes hidden and asks for a periodic focus confirmation. This is a deterrent, not proof of real-world studying; client-side checks cannot prevent a determined user from tampering.

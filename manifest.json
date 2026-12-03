@@ -1,8 +1,8 @@
 {
   "id": "./index.html",
-  "name": "Vikka Studies",
-  "short_name": "Vikka Studies",
-  "description": "Vikka Studies — padhai ko banao aasaan aur smart.",
+  "name": "Vikaa Studies",
+  "short_name": "Vikaa Studies",
+  "description": "Vikaa Studies — padhai ko banao aasaan aur smart.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -1,4 +1,4 @@
-# Vikka Studies — Studies + Roommate launch checklist
+# Vikaa Studies — Studies + Roommate launch checklist
 
 ## 1. Deploy (computer par, is folder me)
 ```
@@ -21,7 +21,7 @@ firebase deploy --only firestore:rules,firestore:indexes,functions,storage,hosti
 - Authentication → Sign-in method → **Google → Enable**.
 - Authentication → Settings → **Authorized domains** me apna site ka domain add karo.
 
-## 3. Vikka Team panel me (vikka/index.html)
+## 3. Vikaa Team panel me (vikaa/index.html)
 - **Notice → "Poster QR ka link"**: app ka link daalo (QR yahi kholega, jab chaho badlo).
 - **Cable tab**: limit 50 pehle se default hai (appConfig/cable na ho tab). Badalna ho to yahin se.
 - **Refer tab**: 5 dost pure hone par address yahin dikhta hai.
@@ -38,18 +38,18 @@ QR ka address hai: `https://<aapka-domain>/go.html`. Domain sahi nahi ho to QR d
 1. Naya account banao → dashboard par cable banner + refer card dikhe.
 2. Refer link (card se copy) incognito me kholo → naya account banao → pehle account me dost dikhe (0/7).
 3. QR scan karo → app khule. Phir Notice me link badlo → QR dobara scan karo → naya link khule.
-4. Vikka Team → Cable / Refer tab khulte hain.
+4. Vikaa Team → Cable / Refer tab khulte hain.
 
-## 7. Vikka Team access (zaroori)
-Firebase Console → Firestore → `appConfig` → document `team` → field `adminUids` (array) me apne account ka UID daalo (Authentication tab me milta hai). Iske bina Vikka Team panel, QR link badalna aur Cable/Refer tabs nahi chalenge.
+## 7. Vikaa Team access (zaroori)
+Firebase Console → Firestore → `appConfig` → document `team` → field `adminUids` (array) me apne account ka UID daalo (Authentication tab me milta hai). Iske bina Vikaa Team panel, QR link badalna aur Cable/Refer tabs nahi chalenge.
 
 ## 8. Ek device = ek account
 - Naya account banate waqt aur har login par check hota hai. Pehla account device ko lock kar leta hai.
-- Test karte waqt apne hi device par 2 account nahi chalenge. Lock hatane ke liye: Vikka Team → Notice → "Device lock hatao" me us account ka UID (Users list me "UID copy") daalo.
+- Test karte waqt apne hi device par 2 account nahi chalenge. Lock hatane ke liye: Vikaa Team → Notice → "Device lock hatao" me us account ka UID (Users list me "UID copy") daalo.
 - Limit: browser ka data saaf karne, incognito ya doosra browser use karne par naya device ban jata hai. Ye web app ki seema hai.
 
 ## 9. Ads par direct Order (naya)
-- Vikka Team → **Ads** tab → "Naya ad": title, photo **file se upload** (apne aap chhoti ho jati hai) ya image link, website link, price, aur **🛒 Direct Order button** (ON/OFF). Aap kitne bhi ad ek saath chala sakte hain (har 5 sec me badalte hain).
+- Vikaa Team → **Ads** tab → "Naya ad": title, photo **file se upload** (apne aap chhoti ho jati hai) ya image link, website link, price, aur **🛒 Direct Order button** (ON/OFF). Aap kitne bhi ad ek saath chala sakte hain (har 5 sec me badalte hain).
 - Student ad par **"🛒 Order karo"** dabata hai → naam, mobile, address apne aap bhar jata hai (pehle se save ho to), **location** phone se li jati hai (Allow dena hota hai) → ek click me order. Banner par click / **🌐 Website** button se website bhi khulti hai.
 - Team → **Orders** tab (🛒): naam, mobile, address, 📍 Google Map, Call / WhatsApp / Copy, status (Naya → Confirm → Delivered / Cancel), CSV export. Naya order aane par red dot + toast.
 - Student ko sirf apni orders dikhti hain ("Meri pichhli orders" order sheet me).
@@ -57,7 +57,7 @@ Firebase Console → Firestore → `appConfig` → document `team` → field `ad
 - Photo ads ke document me hi save hoti hai (Storage ki zaroorat nahi), isliye photo ~150 KB tak chhoti kar di jati hai.
 
 ## 10. Current Affairs — date ke hisab se (naya)
-- Vikka Team → Overview → **Current Affairs add / schedule** (`vikka/daily-affairs.html`): kisi bhi date ki post pehle se daalo. Wo post **us date par (India time) apne aap students ko dikhti hai** — rule server ki date se check karta hai, to phone ki date badalne se aage ki post nahi khulti.
+- Vikaa Team → Overview → **Current Affairs add / schedule** (`vikaa/daily-affairs.html`): kisi bhi date ki post pehle se daalo. Wo post **us date par (India time) apne aap students ko dikhti hai** — rule server ki date se check karta hai, to phone ki date badalne se aage ki post nahi khulti.
 - Students ko Current Affairs tab me pichhle 7 din ki posts date-chips ke saath dikhti hain.
 - **Reminder**: Team dashboard ke Overview me roz check hota hai — aaj, **1 din pehle (kal)** aur **2 din pehle (parso)** ki post na bani ho to laal reminder dikhta hai (aur "🔔 Reminder notification ON" dabane par phone/browser notification bhi aata hai). Ye tab chalta hai jab Team ka dashboard khula ho / installed app chale.
 - Purani `dailyAffairs/latest` post sirf tab dikhti hai jab pichhle 7 din me koi nayi post na ho.
